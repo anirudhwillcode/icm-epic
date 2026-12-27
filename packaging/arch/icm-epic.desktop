@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ICM Epic
+Comment=A calm window over ICM epic workspaces
+Exec=icm-epic
+Icon=icm-epic
+Terminal=false
+Categories=Development;Office;

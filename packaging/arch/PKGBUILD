@@ -1,0 +1,38 @@
+# Builds ICM Epic from this source tree into an Arch package.
+#   cd packaging/arch && makepkg -si
+pkgname=icm-epic
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="A calm desktop window over ICM epic workspaces (Tauri, Claude Code CLI)"
+arch=('x86_64' 'aarch64')
+license=('MIT')
+depends=('webkit2gtk-4.1' 'gtk3' 'git')
+optdepends=('github-cli: pull requests and GitHub sync'
+            'claude-code: the Claude Code CLI that the agent runs')
+makedepends=('rust' 'cargo' 'nodejs' 'npm')
+options=('!lto' '!debug')
+
+_src() { cd "$startdir/../.."; }
+
+build() {
+  _src
+  [ -d node_modules ] || npm ci
+  npx tauri build --no-bundle
+}
+
+check() {
+  _src
+  cargo test --workspace --release
+  npm test
+}
+
+package() {
+  _src
+  install -Dm755 target/release/icm-epic "$pkgdir/usr/bin/icm-epic"
+  install -Dm644 packaging/arch/icm-epic.desktop "$pkgdir/usr/share/applications/icm-epic.desktop"
+  for s in 32x32 128x128; do
+    install -Dm644 "src-tauri/icons/$s.png" "$pkgdir/usr/share/icons/hicolor/$s/apps/icm-epic.png"
+  done
+  install -Dm644 src-tauri/icons/128x128@2x.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/icm-epic.png"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
