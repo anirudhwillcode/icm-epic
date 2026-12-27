@@ -5,7 +5,6 @@ use icm_core::workspace as ws;
 use icm_core::{valid_id, Ctx, Error, Event, EventKind, RepoRef, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Mutex;
 
 /// One saved arena entry.
@@ -52,7 +51,7 @@ fn git(ctx: &Ctx, dir: &Path, args: &[&str]) -> Option<String> {
     } else {
         ctx.config.git_bin.as_str()
     };
-    let out = Command::new(bin).arg("-C").arg(dir).args(args).output().ok()?;
+    let out = icm_core::command(bin).arg("-C").arg(dir).args(args).output().ok()?;
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).into_owned())

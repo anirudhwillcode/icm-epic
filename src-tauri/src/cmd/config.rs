@@ -9,9 +9,7 @@ const THEMES: [&str; 3] = ["light", "dark", "system"];
 
 /// Saves the config with the user's real home folder for `~`.
 pub fn save_config(state: &AppState, config: Config) -> CmdResult<Config> {
-    let user_home = std::env::var_os("HOME")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_default();
+    let user_home = icm_core::user_home();
     save_config_with(state, config, &user_home)
 }
 

@@ -67,9 +67,7 @@ pub fn load_config() -> Config {
         Ok(c) => c,
         Err(e) => {
             eprintln!("icm-epic: config error, using defaults: {e}");
-            let user_home = std::env::var_os("HOME")
-                .map(std::path::PathBuf::from)
-                .unwrap_or_default();
+            let user_home = icm_core::user_home();
             let home = std::env::var_os("ICM_HOME")
                 .map(Into::into)
                 .unwrap_or_else(|| user_home.join(".icm"));

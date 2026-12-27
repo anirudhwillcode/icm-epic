@@ -121,3 +121,24 @@ fn file_names_are_checked() {
         assert!(!icm_core::valid_file_name(bad), "{bad:?} must be rejected");
     }
 }
+
+#[test]
+fn user_home_uses_home_then_userprofile() {
+    use icm_core::user_home_from;
+    use std::path::PathBuf;
+    let both = |k: &str| match k {
+        "HOME" => Some("/h".to_string()),
+        "USERPROFILE" => Some("C:\\Users\\a".to_string()),
+        _ => None,
+    };
+    assert_eq!(user_home_from(&both), PathBuf::from("/h"));
+    let win = |k: &str| (k == "USERPROFILE").then(|| "C:\\Users\\a".to_string());
+    assert_eq!(user_home_from(&win), PathBuf::from("C:\\Users\\a"));
+    let empty_home = |k: &str| match k {
+        "HOME" => Some(String::new()),
+        "USERPROFILE" => Some("C:\\Users\\a".to_string()),
+        _ => None,
+    };
+    assert_eq!(user_home_from(&empty_home), PathBuf::from("C:\\Users\\a"));
+    assert_eq!(user_home_from(&|_: &str| None), PathBuf::from("."));
+}

@@ -2,13 +2,13 @@
 //! separate values. Prompts are off, so a push never waits for a password.
 use icm_core::{Error, Result};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// Runs `bin args...` in `cwd` and returns the trimmed stdout. A program
 /// that cannot start gives `cannot run <bin>: ...`; a failed one gives
 /// `<name> <args>: <stderr>`.
 pub fn run(bin: &str, cwd: &Path, args: &[&str]) -> Result<String> {
-    let out = Command::new(bin)
+    let out = icm_core::command(bin)
         .args(args)
         .current_dir(cwd)
         .stdin(Stdio::null())

@@ -7,12 +7,14 @@ mod config;
 pub mod epics;
 mod error;
 mod event;
+mod process;
 mod types;
 pub mod workspace;
 
-pub use config::{expand_tilde, Config};
+pub use config::{expand_tilde, user_home, user_home_from, Config};
 pub use error::{Error, Result};
 pub use event::{base64, noop_sink, AppEvent, EventSink};
+pub use process::command;
 pub use types::*;
 
 use std::path::PathBuf;

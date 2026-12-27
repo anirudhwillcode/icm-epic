@@ -27,7 +27,7 @@ use icm_core::{
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -141,7 +141,7 @@ struct Io {
 
 /// Starts the CLI and stores the child in the handle.
 fn start(bin: &str, cwd: &Path, args: &[String], h: &RunHandle) -> Result<Io> {
-    let mut cmd = Command::new(bin);
+    let mut cmd = icm_core::command(bin);
     cmd.args(args)
         .current_dir(cwd)
         .stdin(Stdio::null())

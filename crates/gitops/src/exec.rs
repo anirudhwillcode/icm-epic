@@ -2,7 +2,7 @@
 //! separate values, so no text from the UI can be read as a command.
 use icm_core::{Error, Result};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// Why a process did not give output.
 #[derive(Debug)]
@@ -23,7 +23,7 @@ impl From<RunError> for Error {
 
 /// Runs `bin args...` in `cwd`. Returns trimmed stdout.
 pub fn run(bin: &str, cwd: &Path, args: &[&str]) -> std::result::Result<String, RunError> {
-    let out = Command::new(bin)
+    let out = icm_core::command(bin)
         .args(args)
         .current_dir(cwd)
         .stdin(Stdio::null())

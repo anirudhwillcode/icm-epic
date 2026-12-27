@@ -44,11 +44,9 @@ impl Config {
         }
     }
 
-    /// Loads the config from the real environment and `$HOME`.
+    /// Loads the config from the real environment and the user home.
     pub fn load() -> Result<Self> {
-        let user_home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("."));
+        let user_home = user_home();
         Self::load_with(&|k: &str| std::env::var(k).ok(), &user_home)
     }
 
@@ -92,6 +90,21 @@ impl Config {
 }
 
 /// Replaces a leading `~` with the user's home folder.
+/// The user's home folder: `HOME`, then `USERPROFILE` (Windows), then `.`.
+pub fn user_home() -> PathBuf {
+    user_home_from(&|k: &str| std::env::var(k).ok())
+}
+
+/// `user_home` with an injected environment, for tests.
+pub fn user_home_from(env: &dyn Fn(&str) -> Option<String>) -> PathBuf {
+    ["HOME", "USERPROFILE"]
+        .iter()
+        .filter_map(|k| env(k))
+        .find(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
 pub fn expand_tilde(p: &Path, user_home: &Path) -> PathBuf {
     match p.strip_prefix("~") {
         Ok(rest) => user_home.join(rest),
