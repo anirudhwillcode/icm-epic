@@ -1,0 +1,33 @@
+{
+  "name": "icm-epic",
+  "private": true,
+  "version": "0.1.0",
+  "description": "ICM Epic: a local desktop window over ICM epic workspaces",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^6",
+    "@fontsource/jetbrains-mono": "^6",
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-dialog": "^2",
+    "@tauri-apps/plugin-notification": "^2",
+    "@tauri-apps/plugin-opener": "^2",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@vitest/coverage-v8": "^5.1.2",
+    "jsdom": "^31",
+    "vite": "^8",
+    "vitest": "^5.1.2"
+  }
+}

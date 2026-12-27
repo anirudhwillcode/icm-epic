@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["ICM Epic contributors"]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+thiserror = "2"
+tempfile = "3"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+minijinja = "2"
+icm-core = { path = "crates/core" }
+icm-timeline = { path = "crates/timeline" }
+icm-files = { path = "crates/files" }
+icm-repos = { path = "crates/repos" }
+icm-agent = { path = "crates/agent" }
+icm-gitops = { path = "crates/gitops" }
+icm-sync = { path = "crates/sync" }
+
+[profile.dev]
+debug = 1
