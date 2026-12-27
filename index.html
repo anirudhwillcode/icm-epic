@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ICM Epic</title>
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar">
+    <div class="l" id="barL"></div>
+    <div class="mid" id="barM"></div>
+    <div class="r" id="barR"></div>
+  </header>
+  <main class="center" id="center"></main>
+</div>
+
+<dialog id="dNew" closedby="any"><form method="dialog" id="fNew"></form></dialog>
+<dialog id="dLink" closedby="any"><form method="dialog" id="fLink"></form></dialog>
+<dialog id="dRepo" closedby="any"><form method="dialog" id="fRepo"></form></dialog>
+<dialog id="dMs" closedby="any"><form method="dialog" id="fMs"></form></dialog>
+<dialog id="dSet" closedby="any"><form method="dialog" id="fSet"></form></dialog>
+<dialog id="pal" closedby="any"><input id="palq" placeholder="Search epics, sessions and commands" autocomplete="off" aria-label="Command"><ul id="pall"></ul></dialog>
+<div class="menu" id="menu" role="menu"></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script type="module" src="/src/js/main.js"></script>
+</body>
+</html>
