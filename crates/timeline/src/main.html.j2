@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{ name }} · timeline</title>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f7f7f6,#0e0e10);--surface:light-dark(#ffffff,#151517);--sunken:light-dark(#f1f1ef,#111113);
+--border:light-dark(#e7e7e4,#232327);--border-2:light-dark(#dadad6,#2f2f35);
+--fg:light-dark(#1a1a1c,#e9e9eb);--muted:light-dark(#66666c,#9c9ca4);--faint:light-dark(#9c9ca3,#63636b);
+--accent:light-dark(#2563eb,#6ea8ff);--success:light-dark(#15803d,#5bd18b);--warning:light-dark(#b45309,#f2b84b);
+--c-ms:var(--accent);--c-pr:var(--success);--c-file:light-dark(#c2410c,#ff9a5c);--c-ses:var(--muted);--c-man:light-dark(#be185d,#f472b6);
+--r:6px;--r-lg:10px;--t-xs:11.5px;--t-sm:12.5px;--t-base:13.5px;--t-md:15px;--t-xl:22px;
+--font:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+*{margin:0}
+body{background:var(--bg);color:var(--fg);font:var(--t-base)/1.5 var(--font);-webkit-font-smoothing:antialiased;padding:32px 20px 64px}
+main{max-width:860px;margin:0 auto}
+h1{font-size:var(--t-xl);font-weight:600;letter-spacing:-.015em;line-height:1.2;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+h2{font-size:var(--t-md);font-weight:600;margin:28px 0 12px}
+.badge{font-size:var(--t-xs);font-weight:500;padding:1px 8px;border-radius:999px;border:1px solid var(--border-2);color:var(--muted)}
+.badge.active{color:var(--success);border-color:color-mix(in srgb,var(--success) 45%,var(--border))}
+.badge.paused{color:var(--warning);border-color:color-mix(in srgb,var(--warning) 45%,var(--border))}
+.meta{color:var(--muted);font-size:var(--t-sm);margin-top:6px}
+.meta .sep{margin:0 8px;color:var(--faint)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:20px;padding:14px 16px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg)}
+.stat small{display:block;color:var(--faint);font-size:var(--t-xs)}
+.stat .v{font-size:var(--t-xl);font-weight:600}
+.stat .v small{display:inline;margin-left:6px;font-weight:400}
+progress{width:100%;height:6px;accent-color:var(--accent)}
+svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.tl{position:relative}
+.tl::before{content:"";position:absolute;top:10px;bottom:10px;left:50%;width:1px;background:var(--border-2)}
+.cap{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:var(--t-xs);color:var(--muted);padding:2px 0 10px}
+.cap.end{padding:10px 0 2px;flex-direction:column-reverse}
+.cap i{width:11px;height:11px;border-radius:50%;border:2px solid var(--fg);background:var(--bg)}
+.cap.end i{border-style:dashed;border-color:var(--faint)}
+.cap span{background:var(--bg);padding:0 6px}
+.cap b{color:var(--fg);font-weight:500}
+.ev{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);align-items:center;margin:6px 0}
+.pin{grid-column:2;grid-row:1;justify-self:center;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--bg);border:1px solid color-mix(in srgb,var(--c) 45%,var(--border));color:var(--c)}
+.evc{grid-row:1;position:relative;display:flex;flex-direction:column;gap:1px;padding:9px 12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg)}
+.ev.L .evc{grid-column:1;text-align:right}
+.ev.R .evc{grid-column:3}
+.ev.L .evc::after,.ev.R .evc::after{content:"";position:absolute;top:50%;width:9px;height:1px;background:var(--border-2)}
+.ev.L .evc::after{right:-10px}.ev.R .evc::after{left:-10px}
+.evc time{font-size:var(--t-xs);color:var(--faint)}
+.evc b{font-weight:500;overflow-wrap:anywhere}
+.evc span{font-size:var(--t-sm);color:var(--muted)}
+.ev.plan .evc{border-style:dashed;background:transparent}
+.ev.plan .pin{border-style:dashed;color:var(--faint);border-color:var(--border-2)}
+.now{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;margin:12px 0;font-size:var(--t-xs);font-weight:500;color:var(--accent)}
+.now::before,.now::after{content:"";height:1px;background:color-mix(in srgb,var(--accent) 40%,transparent)}
+.now span{background:var(--bg);padding:0 8px;position:relative}
+.notes{list-style:disc;padding-left:20px;display:grid;gap:6px;color:var(--fg)}
+.notes li{overflow-wrap:anywhere}
+footer{margin-top:40px;color:var(--faint);font-size:var(--t-xs)}
+@media (max-width:640px){
+.tl::before{left:13px}
+.cap,.cap.end{align-items:center;flex-direction:row;padding-left:8px}
+.cap span{padding-left:10px}
+.ev{grid-template-columns:26px minmax(0,1fr);gap:12px}
+.pin{grid-column:1}
+.ev.L .evc,.ev.R .evc{grid-column:2;text-align:left}
+.ev.L .evc::after,.ev.R .evc::after{display:none}
+.now{grid-template-columns:auto minmax(0,1fr)}.now::before{display:none}.now span{padding-left:0}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>{{ name }}<span class="badge {{ status }}">{{ status_label }}</span></h1>
+<p class="meta">Started {{ start }}<span class="sep">·</span>Target {{ end }}{% if repos %}<span class="sep">·</span>{{ repos|join(", ") }}{% endif %}</p>
+</header>
+<div class="stats">
+<div class="stat"><small>Progress</small><span class="v">{{ progress }}%</span><progress max="100" value="{{ progress }}"></progress></div>
+<div class="stat"><small>Milestones</small><span class="v">{{ ms_done }}<small>of {{ ms_total }}</small></span></div>
+</div>
+<h2>Timeline</h2>
+<div class="tl">
+<div class="cap"><i></i><span><b>Start</b> · {{ start }}</span></div>
+{% for r in rows %}{% if r.now %}<div class="now"><span>Today · {{ r.date }}</span></div>
+{% else %}<div class="ev {{ r.side }}{% if r.plan %} plan{% endif %}"><span class="pin" style="--c:var(--c-{{ r.kind }})"><svg viewBox="0 0 24 24" aria-hidden="true">{{ r.icon|safe }}</svg></span>
+<div class="evc"><time>{{ r.date }}</time><b>{{ r.title }}</b>{% if r.sub %}<span>{{ r.sub }}</span>{% endif %}</div></div>
+{% endif %}{% endfor %}<div class="cap end"><i></i><span><b>Target</b> · {{ end }}</span></div>
+</div>
+{% if notes %}<h2>Notes</h2>
+<ul class="notes">{% for n in notes %}<li>{{ n }}</li>{% endfor %}</ul>
+{% endif %}<footer>Rendered by ICM Epic from epic.yaml, history.jsonl and notes.md. Do not edit this file.</footer>
+</main>
+</body>
+</html>

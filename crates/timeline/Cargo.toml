@@ -1,0 +1,17 @@
+[package]
+name = "icm-timeline"
+description = "Epic folders, epic.yaml, history.jsonl, notes.md and main.html"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+icm-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+minijinja.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
