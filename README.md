@@ -1,45 +1,187 @@
-# ICM Epic
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.svg">
+    <img alt="ICM Epic: agentic engineering, kept simple" src="docs/images/banner-light.svg" width="100%">
+  </picture>
+</p>
 
-ICM Epic is a local desktop window over ICM epic workspaces. Each epic is a plain folder of files. The app reads and writes those files, and it runs the official Claude Code CLI in them. If you delete the app, each epic folder still works with `claude` in a terminal.
+<p align="center">
+  <a href="https://github.com/anirudhwillcode/icm-epic/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/anirudhwillcode/icm-epic?style=flat-square&color=1a1a1c"></a>
+  <a href="https://github.com/anirudhwillcode/icm-epic/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/anirudhwillcode/icm-epic/ci.yml?branch=main&style=flat-square&label=tests"></a>
+  <img alt="Linux, macOS and Windows" src="https://img.shields.io/badge/platform-linux%20%C2%B7%20macOS%20%C2%B7%20windows-555?style=flat-square">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-555?style=flat-square"></a>
+</p>
 
-The app is built with Tauri 2 (a Rust core) and a plain HTML, CSS and JS frontend (Vite, no UI framework). It runs on Linux first. License: MIT.
+<p align="center">
+  <b>One folder for each piece of work. One calm window. Claude Code does the work, and you approve every push.</b>
+</p>
 
-## What it does
+<p align="center">
+  <a href="#download">Download</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#build-from-source">Build from source</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-- **Home:** all epics as cards, with a status filter. **New epic** makes the folder layout below.
-- **Overview:** stats, a vertical timeline (milestones, PRs, files, sessions) and notes. Add a milestone or a note, and mark a milestone done.
-- **Files:** drop files into `uploads/`. Make an upload a deliverable, with a purpose.
-- **Repos and the repo arena:** add a local git repo by drag and drop or by path. Link repos to an epic. See the branch, the diff size and the PR state of each repo.
-- **Agent, Calm view:** many Claude sessions in each epic, at the same time. The app shows short replies and folds the steps.
-- **Agent, Terminal view:** the real interactive `claude` in a terminal (xterm.js), for the same session. All Claude Code commands work there.
-- **Git and PRs:** each session gets its own git worktree for each linked repo. Claude cannot push. The app asks you first, then it runs `git push` and `gh pr create`.
-- **Sync:** the workspace root is a git repo. **Sync now** commits every change and pushes it to GitHub.
-- **Shell:** `Ctrl+K` palette, light, dark and system theme, the app reopens the last epic, and a native notification shows when a session needs you or finishes while the window has no focus.
+---
+
+ICM Epic is a small desktop app for agentic engineering. It gives each piece of work, an **epic**, its own folder of plain files. The app runs the official Claude Code CLI in that folder, with your own login. Claude changes code in your repos on separate branches, and the app pushes nothing until you click **Approve**.
+
+The goal of the project is to make agentic engineering simple. It follows one rule: **KISS, keep it simple, stupid.**
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/agent-dark.png">
+    <img alt="The Agent page: sessions on the left, a short reply and an approval card on the right" src="docs/images/agent-light.png" width="100%">
+  </picture>
+</p>
+
+## Why ICM Epic
+
+Agentic engineering today often needs many tools: dashboards, servers, API keys, vector stores and long chat logs. Most of this is not necessary. An agent needs good context, a safe place to change code and a person who says yes or no.
+
+ICM Epic keeps only those three things:
+
+| Instead of | ICM Epic uses |
+|---|---|
+| A database or a cloud service | Plain files in a folder. You can read every file, and git can track it. |
+| A new agent framework | The official `claude` CLI. All Claude Code commands and skills work. |
+| An API key | Your own Claude Code login. The app never touches your token. |
+| An agent that pushes by itself | One approval card. The app pushes only when you click **Approve**. |
+| A busy screen | A calm window: short replies, folded steps, one epic at a time. |
+
+If you delete the app, your epics still work. Open an epic folder in a terminal, run `claude`, and continue.
+
+## How it works
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg">
+    <img alt="Epic folder, then Claude Code, then worktrees, then you approve, then a pull request" src="docs/images/how-it-works-light.svg" width="100%">
+  </picture>
+</p>
+
+1. **Epic folder.** Each epic is a folder with `AGENTS.md`, a timeline, notes, deliverables and uploads. `AGENTS.md` tells Claude what each file is for.
+2. **Claude Code.** Each session in an epic runs the official `claude` CLI in the epic folder. Many sessions can run at the same time.
+3. **Worktrees.** You link code repos to the epic. Each session gets its own git worktree and branch in each linked repo, so sessions never change the same files.
+4. **You approve.** When a session has commits to push, the app shows an approval card. Claude itself cannot push or open a PR.
+5. **Pull request.** After your approval, the app runs `git push` and `gh pr create`, and it adds the PR to the epic timeline.
+
+### What is ICM?
+
+ICM means **Interpretable Context Methodology**. In ICM, the folder structure is the agent architecture: files that a person can read tell the agent what to do and what it knows. An epic is one ICM workspace. The app is only a window over the files, so the files are the source of truth.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
+        <img alt="Overview: progress, milestones, timeline and notes" src="docs/images/overview-light.png">
+      </picture>
+      <p align="center"><b>Overview</b>: the timeline of milestones, PRs, files and sessions</p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
+        <img alt="Home: all epics as cards" src="docs/images/home-light.png">
+      </picture>
+      <p align="center"><b>Home</b>: all epics, and which ones need you</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/repos-dark.png">
+        <img alt="Repos: linked repos with branch, changes and pull request" src="docs/images/repos-light.png">
+      </picture>
+      <p align="center"><b>Repos</b>: the branch, the changes and the PR of each repo</p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/files-dark.png">
+        <img alt="Files: deliverables and uploads" src="docs/images/files-light.png">
+      </picture>
+      <p align="center"><b>Files</b>: deliverables with a purpose, and uploads</p>
+    </td>
+  </tr>
+</table>
+
+## Download
+
+Get the latest version from the [**Releases page**](https://github.com/anirudhwillcode/icm-epic/releases/latest).
+
+| System | File |
+|---|---|
+| Linux | `.AppImage` (any distribution), `.deb` (Debian, Ubuntu) or `.rpm` (Fedora) |
+| macOS | `.dmg` (one universal build for Apple silicon and Intel) |
+| Windows | `-setup.exe` or `.msi` |
+
+> [!NOTE]
+> The builds are not signed yet, so your system shows a warning the first time.
+> - **macOS:** right-click the app and select **Open**. Or run `xattr -dr com.apple.quarantine "/Applications/ICM Epic.app"`.
+> - **Windows:** on the SmartScreen dialog, select **More info**, then **Run anyway**.
+> - **Linux AppImage:** run `chmod +x ICM*.AppImage` first.
+
+Linux gets the most tests. The macOS and Windows builds are new, so please [open an issue](https://github.com/anirudhwillcode/icm-epic/issues) if something does not work.
+
+### Requirements
+
+- **Claude Code**, logged in with your own account. Run `claude` once in a terminal to log in.
+- **git**.
+- **GitHub CLI** (`gh`), logged in with `gh auth login`. The app needs it only for pull requests and sync.
+
+## Quick start
+
+1. Start ICM Epic.
+2. Click **New epic**, and give it a name and a target date.
+3. Open **Repo arena**, and add a local git repo.
+4. In the epic, open **Repos**, and link the repo.
+5. Open **Agent**, click **New session**, and type what you want.
+6. When the approval card shows, click **Approve** to push the branch and open a PR.
+
+> [!TIP]
+> Press `Ctrl+K` to search epics and commands. Press `Ctrl+B` to hide the sessions list.
+
+## Features
+
+- **Epics as folders.** **New epic** makes the full folder: `AGENTS.md`, `CLAUDE.md`, `epic.yaml`, `history.jsonl`, `notes.md`, `main.html`, `deliverables/`, `uploads/` and the `/milestone` and `/deliverable` slash commands.
+- **Timeline.** Milestones, PRs, files and sessions on one vertical line. Claude can add a milestone with `/milestone`.
+- **Files.** Drop files into an epic. Make an upload a deliverable, with a purpose.
+- **Repo arena.** Add local git repos once, then link them to any epic.
+- **Calm view.** Short replies, with the steps and changed files folded under each reply.
+- **Terminal view.** The real interactive `claude` in a terminal, for the same session.
+- **Many sessions.** Run many sessions in one epic, each with its own branch.
+- **Sync.** Optional: back up the whole workspace to a private GitHub repo with one click.
+- **Focus.** An open epic fills the window. A native notification shows when a session needs you.
+- **Light and dark.** Follows your system, or set it yourself.
 
 ## How it uses Claude Code safely
 
-ICM Epic runs only the official `claude` CLI, with your own login. It does not have an API key and it does not use one.
+ICM Epic runs only the official `claude` CLI, with your own login. It has no API key, and it does not use one.
 
-- The app never reads, copies or sends anything in `~/.claude`. Your OAuth token stays where Claude Code keeps it.
-- A Calm turn runs `claude -p <text> --output-format stream-json --verbose --permission-mode acceptEdits --resume <id>` in the epic folder, with `--add-dir` for each session worktree. The Terminal view runs `claude --resume <id>` in a PTY.
-- Every run gets `--disallowedTools "Bash(git push:*)" "Bash(gh pr create:*)"`. Claude can commit in its worktrees, but only you can push: the app shows an approval card, and it pushes only when you click **Approve**.
-- The epic `AGENTS.md` tells Claude that the epic folder holds no code, which file is for what, and that code changes go only in the `--add-dir` worktrees.
-- `git`, `gh` and `claude` run with no shell. The program and each argument are separate values, so no text from the UI can run as a command. Git prompts are off, so a push never waits for a password.
-- Sync and **Connect GitHub** use your own `git` and `gh` login. The app stores no GitHub token. **Connect GitHub** runs `gh repo create` only when you click it, and the new repo is private unless you clear the box.
+- The app never reads, copies or sends anything in `~/.claude`. Your login token stays where Claude Code keeps it.
+- A Calm turn runs `claude -p <text> --output-format stream-json --verbose --permission-mode acceptEdits` in the epic folder, with `--add-dir` for each session worktree. The Terminal view runs `claude --resume <id>` in a PTY.
+- Every run gets `--disallowedTools "Bash(git push:*)" "Bash(gh pr create:*)"`, and the system prompt tells Claude not to push. Claude can commit in its worktrees, but the app pushes only after you click **Approve**.
+- The app checks each worktree before it runs git there, and it turns off repo hooks, `fsmonitor` and a custom `sshCommand` for its own git commands.
+- Session ids from disk must be UUIDs, so a changed file cannot add flags to the `claude` command.
+- `git`, `gh` and `claude` run with no shell. Each argument is a separate value, so no text from the UI can run as a command.
+- The app stores no GitHub token. It uses your own `git` and `gh` login.
 - All file names from the UI are checked, so no path can leave the epic folder.
 
 ## Files on disk
 
 ```
 ~/ICM/                         workspace root (setting; ICM_ROOT overrides it)
-  .gitignore                   runtime files that stay on this computer
   epics/<slug>/
     AGENTS.md                  tells Claude what each file is for
     CLAUDE.md                  one line: @AGENTS.md
     epic.yaml                  name, status, start, end, repos, milestones
     history.jsonl              one event per line: {d, k, t, s, plan?}
     notes.md                   one note per "- " line
-    main.html                  rendered from epic.yaml, history.jsonl and notes.md
+    main.html                  a page made from epic.yaml, history.jsonl and notes.md
     deliverables/              finished files
     deliverables.yaml          name -> purpose
     uploads/                   files dropped in the app
@@ -48,82 +190,77 @@ ICM Epic runs only the official `claude` CLI, with your own login. It does not h
 ~/.icm/                        app home (ICM_HOME overrides it)
   config.json                  settings
   repos.json                   repo arena: id, path, role
-  sync.json                    time of the last sync
   worktrees/<epic>/<session>/<repo>
 ```
 
 ## Settings
 
-Open **Settings** from the home footer or the `Ctrl+K` palette.
+Open **Settings** from the home page or the `Ctrl+K` palette.
 
 | Setting | Default | Use |
 |---|---|---|
 | Workspace root | `~/ICM` | The folder with `epics/`. |
-| Branch template | `feature/{epic}` | The branch of each session. `{epic}` and `{session}` are filled in. Without `{session}`, `-<session>` is added, because two worktrees cannot use the same branch. |
-| PR base | `dev` | The base branch of new pull requests. |
-| Claude path | `claude` | The CLI to run. Give a full path (for example `~/.local/bin/claude`) when an app started from the desktop cannot find it on `PATH`. |
+| Branch template | `feature/{epic}` | The branch of each session. The app fills in `{epic}` and `{session}`. |
+| PR base | `dev` | The base branch of new pull requests. Set it to `main` if your repos have no `dev` branch. |
+| Claude path | `claude` | The CLI to run. Give the full path if the app cannot find `claude` on `PATH`. |
 
-`config.json` also has `gitBin`, `ghBin` and `theme`.
+> [!NOTE]
+> An app that starts from the desktop does not always see your shell `PATH`. If the app cannot find `claude`, set **Claude path** to the full path, for example `~/.local/bin/claude`. On Windows, use the native Claude Code installer, because the app looks for `claude.exe`.
 
-## Requirements
+## Build from source
 
-- Linux with WebKitGTK 4.1 (Arch: `webkit2gtk-4.1`), `git`, and the GitHub CLI `gh` (logged in with `gh auth login`) for PRs and sync.
-- The Claude Code CLI, logged in with your own account (`claude` once in a terminal).
-- To build: Rust (stable), Node.js 20 or later and npm.
+ICM Epic is a [Tauri 2](https://tauri.app) app: a Rust core and a plain HTML, CSS and JS frontend with Vite. It has no UI framework.
 
-## Build and run
-
-1. Install the JS packages.
+1. Install Rust (stable), Node.js 20 or later, and the [Tauri system packages](https://tauri.app/start/prerequisites/) for your system.
+2. Install the JS packages.
 
    ```sh
    npm install
    ```
 
-2. Run the app in development mode. This opens the app window.
+3. Run the app in development mode.
 
    ```sh
    npm run tauri dev
    ```
 
-3. Build the packages.
+4. Build the installers for your system.
 
    ```sh
-   npx tauri build --bundles appimage,deb
+   npm run tauri build
    ```
 
-   The bundles are in `target/release/bundle/appimage/` and `target/release/bundle/deb/`.
+   The installers are in `target/release/bundle/`.
 
-4. On Arch Linux, build a native package instead.
+5. On Arch Linux, you can build a native package instead.
 
    ```sh
    cd packaging/arch && makepkg -si
    ```
 
-To try the UI without Tauri, run `npm run dev` and open `http://localhost:1420`. In a plain browser the app uses an in-memory mock backend with sample data.
+To try the UI without Tauri, run `npm run dev` and open `http://localhost:1420`. In a normal browser, the app uses sample data in memory.
 
-## Tests
+### Tests
 
 ```sh
-npm test                                   # Vitest + jsdom
-npm run coverage                           # coverage of src/js
-npm run build                              # Vite build to dist/
-cargo test --workspace                     # all crates and the Tauri crate
+npm test                                   # frontend tests (Vitest + jsdom)
+cargo test --workspace                     # all Rust crates and the Tauri crate
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
-The Rust tests use temp folders, temp git repos, a bare `origin` and fake `gh` and `claude` scripts. They never touch the real `~/ICM`, `~/.icm`, `~/.gitconfig` or GitHub.
+The Rust tests use temp folders, temp git repos and fake `gh` and `claude` scripts. They never touch your real `~/ICM`, `~/.icm`, `~/.gitconfig` or GitHub.
 
-## Folder layout
+### Folder layout
 
 ```
-crates/core       icm-core: types, errors, config, file tools, epics
-crates/timeline   icm-timeline: milestones, notes, events, main.html
-crates/files      icm-files: uploads and deliverables
-crates/repos      icm-repos: the repo arena and epic links
-crates/gitops     icm-gitops: worktrees, branches, push, PRs, repo status
-crates/agent      icm-agent: Calm sessions (stream-json) and the PTY terminal
-crates/sync       icm-sync: the workspace git repo and GitHub sync
+crates/core       types, errors, config, file tools, epics
+crates/timeline   milestones, notes, events, main.html
+crates/files      uploads and deliverables
+crates/repos      the repo arena and epic links
+crates/gitops     worktrees, branches, push, PRs, repo status
+crates/agent      Calm sessions (stream-json) and the PTY terminal
+crates/sync       the workspace git repo and GitHub sync
 src-tauri/        the Tauri app: state, events, thin commands, file watcher
 src/              the frontend: styles.css and js/ (views, ui, mock, app.js)
 tests/            frontend tests
@@ -133,6 +270,10 @@ packaging/arch/   PKGBUILD
 
 `docs/API.md` is the contract between the frontend and the Rust core. `docs/ARCH.md` explains the crates and the frontend modules.
 
+## Build your own
+
+The idea is free to use. Fork the project, change it or build your own tool on the same ideas: plain files, the official CLI, one approval before each push. Read [CONTRIBUTING.md](CONTRIBUTING.md) to send a change back.
+
 ## License
 
-MIT. See `LICENSE`.
+[MIT](LICENSE).

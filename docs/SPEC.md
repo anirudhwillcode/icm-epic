@@ -2,7 +2,7 @@
 
 ICM Epic is a local desktop app for ICM epic workspaces. The app is only a window: all facts live in plain files in each epic folder. If you delete the app, each epic folder still works with `claude` in a terminal.
 
-The UI source of truth is `~/code/icm-console/epic-mockup.html`.
+The UI source of truth was an HTML mockup (kept outside this repo). The screenshots in `docs/images/` show the result.
 
 ## Locked decisions
 

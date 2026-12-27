@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360">
+<defs><pattern id="d" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#c9c9c4"/></pattern><linearGradient id="f" x1="0" x2="1"><stop offset="0" stop-color="#f7f7f6" stop-opacity="1"/><stop offset="0.55" stop-color="#f7f7f6" stop-opacity="0.6"/><stop offset="1" stop-color="#f7f7f6" stop-opacity="0"/></linearGradient></defs>
+<rect x="0.5" y="0.5" width="1279" height="359" rx="24" fill="#f7f7f6" stroke="#e7e7e4"/>
+<rect x="1" y="1" width="1278" height="358" rx="24" fill="url(#d)"/>
+<rect x="1" y="1" width="1278" height="358" rx="24" fill="url(#f)"/>
+<rect x="88" y="84" width="104" height="104" rx="26" fill="#ffffff" stroke="#dadad6"/>
+<g transform="translate(108 104) scale(2.6666666666666665)" fill="none" stroke="#1a1a1c" stroke-width="1.60" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1.5V3M4.6 4.6l1.1 1.1M19.4 4.6l-1.1 1.1M2.2 10.5h1.6M20.2 10.5h1.6"/><path d="M9.8 14.4A4.5 4.5 0 1 1 14.2 14.4c-.5.5-.7 1-.7 1.6v.5h-3V16c0-.6-.2-1.1-.7-1.6Z"/><path d="M10 19h4M10.8 21.5h2.4M12 7.6a2.9 2.9 0 0 1 2.9 2.9"/></g>
+<text x="220" y="140" font-family="Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="66" font-weight="650" fill="#1a1a1c" text-anchor="start" letter-spacing="-2">ICM Epic</text>
+<text x="222" y="180" font-family="Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="26" font-weight="400" fill="#66666c" text-anchor="start" letter-spacing="0">Agentic engineering, kept simple.</text>
+<rect x="88" y="232" width="126" height="36" rx="18" fill="#ffffff" stroke="#dadad6"/>
+<text x="151.2" y="255.5" font-family="Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#66666c" text-anchor="middle" letter-spacing="0">Plain files</text>
+<rect x="224.4" y="232" width="210" height="36" rx="18" fill="#ffffff" stroke="#dadad6"/>
+<text x="329.6" y="255.5" font-family="Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#66666c" text-anchor="middle" letter-spacing="0">Your own Claude login</text>
+<rect x="444.8" y="232" width="219" height="36" rx="18" fill="#ffffff" stroke="#dadad6"/>
+<text x="554.2" y="255.5" font-family="Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#66666c" text-anchor="middle" letter-spacing="0">You approve every push</text>
+<rect x="852" y="72" width="340" height="216" rx="18" fill="#ffffff" stroke="#e7e7e4"/>
+<text x="874" y="108" font-family="Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="14" font-weight="500" fill="#66666c" text-anchor="start" letter-spacing="0">Sessions · 3</text>
+<rect x="862" y="124" width="320" height="50" rx="10" fill="#f1f1ef"/>
+<rect x="874" y="132" width="34" height="34" rx="9" fill="#fdf3e7"/>
+<g transform="translate(881 139) scale(0.8333333333333334)" fill="none" stroke="#b45309" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></g>
+<text x="922" y="146" font-family="Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="16" font-weight="500" fill="#1a1a1c" text-anchor="start" letter-spacing="0">Rate limiting</text>
+<text x="922" y="165" font-family="Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#b45309" text-anchor="start" letter-spacing="0">Needs you</text>
+<rect x="874" y="184" width="34" height="34" rx="9" fill="#eaf0fd"/>
+<g transform="translate(881 191) scale(0.8333333333333334)" fill="none" stroke="#2563eb" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.22-8.56"/></g>
+<text x="922" y="198" font-family="Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="16" font-weight="500" fill="#1a1a1c" text-anchor="start" letter-spacing="0">Report export</text>
+<text x="922" y="217" font-family="Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#66666c" text-anchor="start" letter-spacing="0">Working</text>
+<rect x="874" y="236" width="34" height="34" rx="9" fill="#e9f6ee"/>
+<g transform="translate(881 243) scale(0.8333333333333334)" fill="none" stroke="#15803d" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></g>
+<text x="922" y="250" font-family="Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="16" font-weight="500" fill="#1a1a1c" text-anchor="start" letter-spacing="0">API docs</text>
+<text x="922" y="269" font-family="Inter, 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="400" fill="#66666c" text-anchor="start" letter-spacing="0">Done</text>
+</svg>
