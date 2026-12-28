@@ -133,6 +133,20 @@ describe('epic tabs and actions', () => {
     expect(data.epic.files[0]).toMatchObject({ n: 'spec.pdf', p: 'The spec' });
   });
 
+  it('opens the viewer when a file row is clicked, but not from its buttons', async () => {
+    await act('tab', 'files');
+    q('[data-view="upload:vercel-limits.md"] .sz').click();
+    await vi.waitFor(() => expect($('dView').open).toBe(true));
+    expect(q('#fView h2').textContent).toBe('vercel-limits.md');
+    expect(q('#fView .fv-md h4').textContent).toBe('vercel-limits.md');
+    $('dView').open = false;
+    q('[data-view="upload:vercel-limits.md"] [data-act=mkDel]').click();
+    await vi.waitFor(() => expect(data.epic.files[0].n).toBe('vercel-limits.md'));
+    expect($('dView').open).toBe(false);
+    q('[data-view="deliverable:vercel-limits.md"] .fname').click();
+    await vi.waitFor(() => expect($('dView').open).toBe(true));
+  });
+
   it('pauses the epic from its menu', async () => {
     q('[data-act=epicMenu]').click();
     expect($('menu').classList.contains('on')).toBe(true);
@@ -326,7 +340,7 @@ describe('dialog flows and menus', () => {
     await vi.waitFor(() => expect(qa('tbody tr')).toHaveLength(2));
     await act('tab', 'files');
     q('[data-act=fileMenu][data-arg="0"]').click();
-    qa('#menu button').find(b => b.textContent === 'Open').click();
+    qa('#menu button').find(b => b.textContent === 'Open in default app').click();
     q('[data-act=fileMenu][data-arg="0"]').click();
     qa('#menu button').find(b => b.textContent === 'Remove').click();
     await vi.waitFor(() => expect(qa('.list')[0].querySelectorAll('.li')).toHaveLength(3));
@@ -424,6 +438,9 @@ describe('chat cards and composer', () => {
     key($('msg'), 'Tab', { shiftKey: true });
     expect($('pmBtn').textContent).toBe('Plan mode');
     await act('pmode');
+    expect($('pmBtn').textContent).toBe('Auto');
+    expect(localStorage.getItem('icm.pm')).toBe('auto');
+    await act('pmode');
     expect($('pmBtn').textContent).toBe('Ask first');
     expect(localStorage.getItem('icm.pm')).toBe('ask');
     await act('model', undefined, q('[data-act=model]'));
@@ -469,12 +486,46 @@ describe('chat cards and composer', () => {
     type('Which tests fail?');
     q('#comp').requestSubmit();
     await vi.waitFor(() => expect(q('[data-act=allow]')).not.toBeNull(), { timeout: 3000 });
-    expect(q('.blk.warn .code').textContent).toBe('Bash(npm test)');
+    expect(qa('.perm input[data-rule]').map(i => i.dataset.rule)).toEqual(['Bash(npm test:*)', 'Bash(git status:*)']);
     q('[data-act=qPick][data-arg=dev]').click();
     await vi.waitFor(() => expect(sent().at(-1)).toMatchObject({ text: 'dev', mode: 'ask' }));
     await vi.waitFor(() => expect(curState()).not.toBe('busy'), { timeout: 3000 });
-    await vi.waitFor(() => q('[data-act=allow]').click());
-    await vi.waitFor(() => expect(sent().at(-1)).toMatchObject({ allow: ['Bash(npm test)'] }));
+    // Untick git status: only npm test is allowed.
+    await vi.waitFor(() => expect(q('.perm input[data-rule="Bash(git status:*)"]')).not.toBeNull());
+    q('.perm input[data-rule="Bash(git status:*)"]').checked = false;
+    q('[data-act=allow]').click();
+    await vi.waitFor(() => expect(sent().at(-1)).toMatchObject({ allow: ['Bash(npm test:*)'] }));
+    expect(localStorage.getItem(`icm.allow.${data.epic.id}/s2`)).toBeNull();
+  });
+
+  it('Allow in this session keeps the rules for the next runs', async () => {
+    localStorage.setItem('icm.pm', 'ask');
+    await act('ses', 's2');
+    type('Run the tests');
+    q('#comp').requestSubmit();
+    await vi.waitFor(() => expect(q('[data-act=allowSes]')).not.toBeNull(), { timeout: 3000 });
+    q('[data-act=allowSes]').click();
+    await vi.waitFor(() => expect(sent().at(-1)).toMatchObject({ allow: ['Bash(npm test:*)', 'Bash(git status:*)'] }));
+    expect(toasts()).toContain('Allowed in this session');
+    await vi.waitFor(() => expect(curState()).not.toBe('busy'), { timeout: 3000 });
+    type('And again');
+    q('#comp').requestSubmit();
+    await vi.waitFor(() => expect(sent().at(-1)).toMatchObject({ text: 'And again', allow: ['Bash(npm test:*)', 'Bash(git status:*)'] }));
+  });
+
+  it('a pasted image is saved in uploads and mentioned in the draft', async () => {
+    const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'image.png', { type: 'image/png' });
+    const ev = new Event('paste', { bubbles: true, cancelable: true });
+    ev.clipboardData = { items: [{ kind: 'string', type: 'text/plain', getAsFile: () => null }, { kind: 'file', type: 'image/png', getAsFile: () => png }] };
+    $('msg').dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(toasts()).toContain('Image pasted'));
+    expect($('msg').value).toMatch(/@uploads\/pasted-2026-12-27-\d{6}\.png $/);
+    expect((await call('get_epic', { id: data.epic.id })).uploads[0].n).toMatch(/^pasted-.*\.png$/);
+    const txt = new Event('paste', { bubbles: true, cancelable: true });
+    txt.clipboardData = { items: [{ kind: 'string', type: 'text/plain', getAsFile: () => null }] };
+    $('msg').dispatchEvent(txt);
+    expect(txt.defaultPrevented).toBe(false);
   });
 
   it('Copy, Run again, the scroll button and a web source', async () => {

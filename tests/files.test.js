@@ -3,7 +3,7 @@
 // shapes that the Rust crate returns.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createMock } from '../src/js/mock/index.js';
-import { files as filesView, onDrop } from '../src/js/views/files.js';
+import { files as filesView, onDrop, viewer, viewerBody, parseFileArg } from '../src/js/views/files.js';
 
 const dom = html => { const d = document.createElement('div'); d.innerHTML = html; return d; };
 let m;
@@ -133,12 +133,20 @@ describe('make_deliverable, set_purpose, remove_file (mock)', () => {
     await expect(c('open_file', { epic: id, kind: 'deliverable', name: 'a' })).rejects.toMatch(/^not found/);
   });
 
+  it('read_file gives text, an image or other, by kind', async () => {
+    const id = await withUp('a.md', 'b.png', 'c.pdf');
+    expect(await c('read_file', { epic: id, kind: 'upload', name: 'a.md' })).toMatchObject({ n: 'a.md', kind: 'text', cut: false });
+    expect((await c('read_file', { epic: id, kind: 'upload', name: 'b.png' })).body).toMatch(/^data:image\/png;base64,/);
+    expect(await c('read_file', { epic: id, kind: 'upload', name: 'c.pdf' })).toMatchObject({ kind: 'other', body: '' });
+    await expect(c('read_file', { epic: id, kind: 'deliverable', name: 'a.md' })).rejects.toMatch(/^not found/);
+  });
+
   it.each(['', '.', '..', '../x', 'a/b', 'a\\b', '/etc/passwd', '.hidden', 'x\0y'])('rejects the unsafe name %j', async bad => {
     const id = await withUp('a');
     for (const [cmd, extra] of [['make_deliverable', { purpose: '' }], ['set_purpose', { purpose: 'p' }]]) {
       await expect(c(cmd, { epic: id, name: bad, ...extra })).rejects.toMatch(/^invalid input/);
     }
-    for (const cmd of ['remove_file', 'open_file', 'reveal_file']) {
+    for (const cmd of ['remove_file', 'open_file', 'read_file', 'reveal_file']) {
       await expect(c(cmd, { epic: id, kind: 'upload', name: bad })).rejects.toMatch(/^invalid input/);
     }
   });
@@ -190,5 +198,43 @@ describe('Files view', () => {
   it('empty states', () => {
     const d = dom(filesView({ files: [], uploads: [] }));
     expect([...d.querySelectorAll('.empty')].map(x => x.textContent)).toEqual(['No deliverables yet', 'Nothing uploaded']);
+  });
+
+  it('each row and each name opens the viewer with kind:name', async () => {
+    const d = dom(filesView(await epic()));
+    expect([...d.querySelectorAll('[data-view]')].map(x => x.dataset.view)).toEqual(['deliverable:a.pdf', 'upload:<img src=x onerror=1>.txt', 'upload:b.png']);
+    expect([...d.querySelectorAll('.fname[data-act=view]')].map(x => x.dataset.arg)).toEqual(['deliverable:a.pdf', 'upload:<img src=x onerror=1>.txt', 'upload:b.png']);
+    expect(parseFileArg('upload:a:b.txt')).toEqual({ kind: 'upload', name: 'a:b.txt' });
+  });
+});
+
+describe('File viewer', () => {
+  const p = o => ({ n: 'x.txt', sz: 2000, kind: 'text', body: '', cut: false, ...o });
+
+  it('shows plain text escaped in a pre', () => {
+    const d = dom(viewerBody(p({ body: '<script>alert(1)</script>\n  b' }), 'upload'));
+    expect(d.querySelector('script')).toBeNull();
+    expect(d.querySelector('pre.fv-pre').textContent).toBe('<script>alert(1)</script>\n  b');
+  });
+
+  it('renders Markdown, and warns when the text is cut', () => {
+    const d = dom(viewerBody(p({ n: 'n.md', body: '# Title\n- **one**', cut: true }), 'deliverable'));
+    expect(d.querySelector('.fv-md h4').textContent).toBe('Title');
+    expect(d.querySelector('.fv-md strong').textContent).toBe('one');
+    expect(d.querySelector('.fv-cut').textContent).toContain('only the start');
+  });
+
+  it('shows an image, an empty file and a file with no preview', () => {
+    expect(dom(viewerBody(p({ n: 'a.png', kind: 'image', body: 'data:image/png;base64,AA' }), 'upload')).querySelector('img').getAttribute('src')).toBe('data:image/png;base64,AA');
+    expect(dom(viewerBody(p({ body: ' \n' }), 'upload')).textContent).toBe('The file is empty');
+    const o = dom(viewerBody(p({ n: 'c.pdf', kind: 'other' }), 'deliverable'));
+    expect(o.querySelector('[data-act=fOpen]').dataset.arg).toBe('deliverable:c.pdf');
+  });
+
+  it('has open, reveal and close in the header', () => {
+    const d = dom(viewer(p({ n: '"q".txt' }), 'upload'));
+    expect(d.querySelector('h2').textContent).toBe('"q".txt');
+    expect(d.querySelector('[data-act=fReveal]').dataset.arg).toBe('upload:"q".txt');
+    expect(d.querySelector('button[value=cancel]')).not.toBeNull();
   });
 });

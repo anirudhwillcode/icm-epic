@@ -40,10 +40,12 @@ The `Crate function` column names the domain function that the thin wrapper call
 | `remove_task` | `epic, index` | `Task[]` | `icm_timeline::remove_task` | 9 |
 | `open_main_html` | `epic` | `string` (path) | `icm_timeline::render_main_html` + opener | 2 |
 | `upload_files` | `epic, paths: string[]` | `Upload[]` | `icm_files::upload_files` | 3 |
+| `paste_image` | `epic, ext: "png"\|"jpg"\|"gif"\|"webp", data` (base64) | `Upload` | `icm_files::paste_image` (an image pasted in the composer, 20 MB or less) | 3 |
 | `make_deliverable` | `epic, name, purpose` | `FileEntry` | `icm_files::make_deliverable` | 3 |
 | `set_purpose` | `epic, name, purpose` | `FileEntry` | `icm_files::set_purpose` | 3 |
 | `remove_file` | `epic, kind: "deliverable"\|"upload", name` | `null` | `icm_files::remove_file` | 3 |
 | `open_file` | `epic, kind, name` | `null` | `icm_files::file_path` + opener | 3 |
+| `read_file` | `epic, kind, name` | `FilePreview` | `icm_files::read_file` (the in-app viewer) | 3 |
 | `reveal_file` | `epic, kind, name` | `null` | `icm_files::file_path` + opener reveal | 3 |
 | `list_repos` | | `RepoRef[]` | `icm_repos::list_repos` | 4 |
 | `add_repo` | `path, role` | `RepoRef` | `icm_repos::add_repo` | 4 |
@@ -83,7 +85,7 @@ The `Crate function` column names the domain function that the thin wrapper call
 - `add_repo` takes the real absolute path. It runs `git rev-parse --show-toplevel` and stores the canonical top-level folder, so a subfolder resolves to the repo root. It fails with `invalid input: not a git repo`, `invalid input: not a folder: <path>`, `invalid input: bad repo folder name`, or `already exists: <id>` (same id, or the same path under another id). The id is the folder name. An empty role becomes `Repo`. `<home>/repos.json` holds only `{id, path, role}`; `st` is computed on each `list_repos` from `git status --porcelain`. `remove_repo` leaves the folder on disk and does not unlink the repo from epics.
 - `link_repos` checks every id against the arena before it writes (`not found: repo <id>`), skips repos that are already linked, and adds a `ms` event: `Repo linked` or `N repos linked`, with `s` the ids joined by `, `. Linking only repos that are already linked changes nothing and adds no event.
 - `epic_repo_status` and `push_session` (`icm-gitops`): worktrees are `<home>/worktrees/<epic>/<session>/<repo>`, made with `git worktree add --no-track -b <branch>` from `prBase` (a local branch first, then `origin/<prBase>`, else the default branch). `push_session` skips a branch with no commits beyond its base, pushes with `git push -u origin <branch>` only when needed, reuses an open PR and opens a new one when the old one is merged or closed. A missing `gh` gives `s: "none"` with the branch still pushed. When one repo fails, the others still finish and then the first error is returned; a second call is idempotent. `push_session` appends the single `pr` event (`PR #41 + PR #42 opened`, `s: "<session name> → <prBase>"`) only for PRs it just opened. `open_branch_on_github` accepts only an https GitHub URL.
-- `send_message` takes the composer options. `model` is `opus`, `sonnet` or `haiku` (none: the CLI default). `mode` is `ask`, `edits` (the default) or `plan`, for `--permission-mode default`, `acceptEdits` or `plan`. `allow` is a list of `--allowedTools` rules that the user allowed on a `denied` card, for this run only. A bad value is `invalid input`.
+- `send_message` takes the composer options. `model` is `opus`, `sonnet` or `haiku` (none: the CLI default). `mode` is `ask`, `edits` (the default), `plan` or `auto`, for `--permission-mode default`, `acceptEdits`, `plan` or `auto`. In `auto`, Claude does the whole task on its own: the CLI approves safe tool calls and blocks risky ones, and `git push` and `gh pr create` stay blocked. `allow` is a list of `--allowedTools` rules that the user allowed on a `denied` card, for this run only (the UI also keeps the rules of "Allow in this session" and sends them with each run). A raw `Bash(<script>)` rule from an old card becomes one prefix rule for each command in it, like `Bash(git status:*)`. A bad value is `invalid input`.
 - `send_message` on a busy session sets `queue` and returns. A pending `ask` gets `done: "no"`. The first message renames a session that is still called `New session` to the first 3 words of the text.
 - `stop_session` sets `state: "idle"`, clears `run` and `queue` and adds `{w:"a", t:"Stopped. Nothing was pushed.", steps:[], files:[], time:""}`.
 - At the end of a run the core adds the `a` message, then an `ask` message when there are commits to push, and sets `state` to `needs` (ask) or `done`. It adds a `ses` event (`t`: session name, `s: "Agent session"`).
@@ -142,6 +144,9 @@ type Event = {             // one line of history.jsonl
 
 type FileEntry = { n: string; p: string; sz: number; d: string };  // deliverable: name, purpose
 type Upload    = { n: string; sz: number; d: string };
+// read_file: text up to 512 KB (cut: true when longer), an image up to 10 MB
+// as a data: URL, or "other" with an empty body (binary, PDF, big image).
+type FilePreview = { n: string; sz: number; kind: "text" | "image" | "other"; body: string; cut: boolean };
 
 type PrInfo = {
   s: "none" | "open" | "merged" | "closed";
@@ -187,7 +192,7 @@ type Card =
   | { k: "ask"; q: string; opts: string[] } // AskUserQuestion; the UI sends an option as the next message
   | { k: "web"; items: string[] }           // WebSearch queries and WebFetch URLs
   | { k: "bg"; t: string }                  // a Bash command with run_in_background
-  | { k: "denied"; tools: string[] }        // permission_denials as --allowedTools rules
+  | { k: "denied"; tools: string[]; cmds?: string[] }  // permission_denials as short --allowedTools rules (Bash(git status:*)), and the raw calls
   | { k: "compact" }                        // compact_boundary
   | { k: "limit"; at: number };             // usage limit; reset time in Unix seconds, or 0
 

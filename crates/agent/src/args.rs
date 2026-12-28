@@ -22,14 +22,14 @@ pub const DISALLOWED: [&str; 2] = ["Bash(git push:*)", "Bash(gh pr create:*)"];
 pub struct RunOpts {
     /// `opus`, `sonnet` or `haiku`. None uses the CLI default.
     pub model: Option<String>,
-    /// `ask`, `edits` or `plan`. None is `edits`.
+    /// `ask`, `edits`, `plan` or `auto`. None is `edits`.
     pub mode: Option<String>,
     /// `--allowedTools` rules that the user allowed for this run.
     pub allow: Vec<String>,
 }
 
 pub const MODELS: [&str; 3] = ["opus", "sonnet", "haiku"];
-pub const MODES: [&str; 3] = ["ask", "edits", "plan"];
+pub const MODES: [&str; 4] = ["ask", "edits", "plan", "auto"];
 
 impl RunOpts {
     /// Checks the values. An allow rule is one line of 300 characters or less.
@@ -57,6 +57,9 @@ impl RunOpts {
         match self.mode.as_deref() {
             Some("ask") => "default",
             Some("plan") => "plan",
+            // Claude works on its own: a classifier approves safe tool calls and
+            // blocks risky ones. The --disallowedTools rules still apply.
+            Some("auto") => "auto",
             _ => "acceptEdits",
         }
     }
@@ -212,6 +215,19 @@ mod tests {
         let a = calm_args("x", IdFlag::New("u"), &[], &ask);
         assert_eq!(a[pos(&a, "--permission-mode") + 1], "default");
         assert!(!a.contains(&"--model".to_string()) && !a.contains(&"--allowedTools".to_string()));
+        let auto = RunOpts {
+            mode: Some("auto".into()),
+            ..Default::default()
+        };
+        assert!(auto.check().is_ok());
+        let a = calm_args("x", IdFlag::New("u"), &[], &auto);
+        assert_eq!(a[pos(&a, "--permission-mode") + 1], "auto");
+        let d = pos(&a, "--disallowedTools");
+        assert_eq!(
+            &a[d + 1..d + 3],
+            ["Bash(git push:*)", "Bash(gh pr create:*)"],
+            "auto mode never pushes"
+        );
     }
 
     #[test]

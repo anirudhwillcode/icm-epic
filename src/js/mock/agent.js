@@ -1,9 +1,10 @@
 // Mock: the agent session commands, with the mockup's simulated run.
 import { duration } from '../util.js';
 import { DEMO_RUN } from './seed.js';
+import { normalize } from '../rules.js';
 
 
-export const MODELS = ['opus', 'sonnet', 'haiku'], MODES = ['ask', 'edits', 'plan'];
+export const MODELS = ['opus', 'sonnet', 'haiku'], MODES = ['ask', 'edits', 'plan', 'auto'];
 
 /** The same checks as RunOpts::check in the agent crate. */
 export function checkOpts({ model, mode, allow }) {
@@ -23,7 +24,7 @@ export function cardsFor(plan, text, { mode, allow } = {}) {
   if (/\b(web|docs|search)\b/i.test(text)) c.push({ k: 'web', items: ['Tauri 2 updater', 'https://v2.tauri.app/plugin/updater/'] });
   if (/\bwhich\b/i.test(text)) c.push({ k: 'ask', q: 'Which branch is the base?', opts: ['dev', 'main'] });
   if (mode === 'plan') c.push({ k: 'plan', t: '## Plan\n1. Read the routes.\n2. Add the change.\n3. Run the tests.' });
-  if (mode === 'ask' && !(allow || []).length) c.push({ k: 'denied', tools: ['Bash(npm test)'] });
+  if (mode === 'ask' && !(allow || []).length) c.push({ k: 'denied', tools: ['Bash(npm test:*)', 'Bash(git status:*)'], cmds: ['npm test', 'git status --short'] });
   return c;
 }
 
@@ -153,10 +154,11 @@ export default function agent(ctx) {
         update(e, x);
         return null;
       },
-      send_message: ({ epic, session, text, model, mode, allow }) => {
+      send_message: ({ epic, session, text, model, mode, allow: raw }) => {
         const [e, x] = ses(epic, session);
         const t = String(text ?? '').trim();
         if (!t) throw 'invalid input: message';
+        const allow = raw && normalize(raw);
         checkOpts({ model, mode, allow });
         if (x.state === 'busy') {
           x.queue = t;

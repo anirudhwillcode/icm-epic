@@ -22,9 +22,9 @@ const isSession = x => typeof x.id === 'string' && typeof x.name === 'string' &&
 const isSync = x => typeof x.enabled === 'boolean' && ['dirty', 'ahead', 'behind'].every(k => Number.isInteger(x[k]));
 
 describe('API.md lists the contract', () => {
-  it('has all 48 commands and 4 events', () => {
-    expect(commands.length).toBe(48);
-    expect(new Set(commands).size).toBe(48);
+  it('has all 50 commands and 4 events', () => {
+    expect(commands.length).toBe(50);
+    expect(new Set(commands).size).toBe(50);
     expect(events).toEqual(['workspace://changed', 'agent://update', 'term://data', 'term://exit']);
   });
 
@@ -98,6 +98,9 @@ describe('the mock returns the documented shapes', () => {
     for (const bad of [{ model: 'gpt' }, { mode: 'bypassPermissions' }, { allow: ['--dangerously-skip-permissions'] }, { allow: ['a\nb'] }, { allow: [' '] }]) {
       await expect(send(bad)).rejects.toMatch(/invalid input/);
     }
+    // A raw script from an old card is made short, as rules::normalize does.
+    const z = await c('create_session', { epic: 'kyc-revamp' });
+    expect((await c('send_message', { epic: 'kyc-revamp', session: z.id, text: 'Go', allow: ['Bash(cd /x &&\n git status)'] })).state).toBe('busy');
     await expect(c('open_url', { url: 'file:///etc/passwd' })).rejects.toMatch(/invalid input/);
     expect(await c('open_url', { url: 'https://v2.tauri.app/' })).toBeNull();
     const y = await send({ model: 'haiku', mode: 'plan' });
@@ -139,6 +142,13 @@ describe('the mock returns the documented shapes', () => {
     expect((await c('set_purpose', { epic: 'kyc-revamp', name: 'notes.md', purpose: 'Why' })).p).toBe('Why');
     expect(await c('open_file', { epic: 'kyc-revamp', kind: 'deliverable', name: 'notes.md' })).toBeNull();
     expect(await c('reveal_file', { epic: 'kyc-revamp', kind: 'upload', name: 'notes (2).md' })).toBeNull();
+    const pasted = await c('paste_image', { epic: 'kyc-revamp', ext: 'png', data: 'iVBORw0KGgo=' });
+    expect(keys(pasted)).toEqual(['d', 'n', 'sz']);
+    await expect(c('paste_image', { epic: 'kyc-revamp', ext: 'svg', data: 'iVBORw0KGgo=' })).rejects.toMatch(/^invalid input/);
+    await c('remove_file', { epic: 'kyc-revamp', kind: 'upload', name: pasted.n });
+    const pv = await c('read_file', { epic: 'kyc-revamp', kind: 'deliverable', name: 'notes.md' });
+    expect(keys(pv)).toEqual(['body', 'cut', 'kind', 'n', 'sz']);
+    expect(pv.kind).toBe('text');
     expect(await c('remove_file', { epic: 'kyc-revamp', kind: 'upload', name: 'notes (2).md' })).toBeNull();
     e = await c('get_epic', { id: 'kyc-revamp' });
     expect(e.uploads).toEqual([]);

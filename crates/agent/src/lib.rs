@@ -11,6 +11,7 @@
 //! See `docs/API.md`.
 pub mod args;
 pub mod git;
+pub mod rules;
 pub mod store;
 pub mod stream;
 pub mod term;
@@ -268,10 +269,15 @@ impl AgentRuntime {
     }
 
     /// Like `send_message`, with the model, the permission mode and the
-    /// tools that the user allowed for this run.
+    /// tools that the user allowed for this run. A raw allow rule from an old
+    /// card (a whole script) becomes short prefix rules first.
     pub fn send_with(&self, ctx: &Ctx, epic: &str, session: &str, text: &str, opts: &RunOpts) -> Result<Session> {
+        let opts = RunOpts {
+            allow: rules::normalize(&opts.allow),
+            ..opts.clone()
+        };
         opts.check().map_err(Error::Invalid)?;
-        self.inner.send(ctx, epic, session, text, opts)
+        self.inner.send(ctx, epic, session, text, &opts)
     }
 
     /// Stops the run, drops the queue, adds "Stopped. Nothing was pushed."

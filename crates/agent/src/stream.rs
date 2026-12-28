@@ -58,15 +58,20 @@ pub struct ResultInfo {
     pub session_id: Option<String>,
     /// The result subtype, for example `success` or `error_max_turns`.
     pub subtype: String,
-    /// The denied tool calls, as `--allowedTools` rules.
+    /// The denied tool calls, as short `--allowedTools` rules.
     pub denied: Vec<String>,
+    /// The denied calls as the user reads them: the command, or the tool name.
+    pub denied_cmds: Vec<String>,
     /// The context window of the model, in tokens.
     pub window: Option<u64>,
 }
 
-/// An `--allowedTools` rule for one denied call: `Bash(<command>)` for a
-/// command, else the tool name.
-fn rule(d: &serde_json::Value) -> Option<String> {
+/// The longest command text that a Denied card keeps, for the UI.
+const MAX_CMD: usize = 2000;
+
+/// The `--allowedTools` rules for one denied call, and its command for the
+/// UI: prefix rules like `Bash(git status:*)` for a command, else the tool name.
+fn rule(d: &serde_json::Value) -> Option<(Vec<String>, String)> {
     let name = str_of(d, "tool_name");
     if name.is_empty() {
         return None;
@@ -76,11 +81,31 @@ fn rule(d: &serde_json::Value) -> Option<String> {
         .and_then(|c| c.as_str())
         .unwrap_or("")
         .trim();
-    Some(if name == "Bash" && !cmd.is_empty() {
-        format!("Bash({cmd})")
-    } else {
-        name.to_string()
-    })
+    if name != "Bash" || cmd.is_empty() {
+        return Some((vec![name.to_string()], name.to_string()));
+    }
+    let shown = match cmd.char_indices().nth(MAX_CMD) {
+        Some((i, _)) => format!("{}…", &cmd[..i]),
+        None => cmd.to_string(),
+    };
+    Some((crate::rules::bash_rules(cmd), shown))
+}
+
+/// The rules and the commands of all denied calls, without repeats.
+fn denials(v: &serde_json::Value) -> (Vec<String>, Vec<String>) {
+    let (mut rules, mut cmds) = (Vec::<String>::new(), Vec::<String>::new());
+    let list = v.get("permission_denials").and_then(|p| p.as_array());
+    for (rs, cmd) in list.into_iter().flatten().filter_map(rule) {
+        for r in rs {
+            if !rules.contains(&r) {
+                rules.push(r);
+            }
+        }
+        if !cmds.contains(&cmd) {
+            cmds.push(cmd);
+        }
+    }
+    (rules, cmds)
 }
 
 /// Prefixes that are cut from file paths, so a step reads `kyc/src/a.rs`
@@ -359,28 +384,24 @@ pub fn parse_line(line: &str, bases: &PathBases) -> Vec<Ev> {
                 _ => vec![],
             }
         }
-        Some("result") => vec![Ev::Result(ResultInfo {
-            text: str_of(&v, "result").trim().to_string(),
-            is_error: v.get("is_error").and_then(|b| b.as_bool()).unwrap_or(false)
-                || str_of(&v, "subtype").starts_with("error"),
-            duration_ms: v.get("duration_ms").and_then(|d| d.as_u64()),
-            session_id: v.get("session_id").and_then(|s| s.as_str()).map(String::from),
-            subtype: str_of(&v, "subtype").to_string(),
-            denied: {
-                let mut d: Vec<String> = v
-                    .get("permission_denials")
-                    .and_then(|p| p.as_array())
-                    .map(|a| a.iter().filter_map(rule).collect())
-                    .unwrap_or_default();
-                d.dedup();
-                d
-            },
-            window: v.get("modelUsage").and_then(|m| m.as_object()).and_then(|m| {
-                m.values()
-                    .filter_map(|x| x.get("contextWindow").and_then(|c| c.as_u64()))
-                    .max()
-            }),
-        })],
+        Some("result") => {
+            let (denied, denied_cmds) = denials(&v);
+            vec![Ev::Result(ResultInfo {
+                text: str_of(&v, "result").trim().to_string(),
+                is_error: v.get("is_error").and_then(|b| b.as_bool()).unwrap_or(false)
+                    || str_of(&v, "subtype").starts_with("error"),
+                duration_ms: v.get("duration_ms").and_then(|d| d.as_u64()),
+                session_id: v.get("session_id").and_then(|s| s.as_str()).map(String::from),
+                subtype: str_of(&v, "subtype").to_string(),
+                denied,
+                denied_cmds,
+                window: v.get("modelUsage").and_then(|m| m.as_object()).and_then(|m| {
+                    m.values()
+                        .filter_map(|x| x.get("contextWindow").and_then(|c| c.as_u64()))
+                        .max()
+                }),
+            })]
+        }
         _ => vec![],
     }
 }
@@ -554,6 +575,7 @@ impl RunAcc {
         if let Some(d) = self.result.as_ref().filter(|r| !r.denied.is_empty()) {
             c.push(Card::Denied {
                 tools: d.denied.clone(),
+                cmds: d.denied_cmds.clone(),
             });
         }
         let limit_text = self
@@ -1039,7 +1061,8 @@ mod tests {
         assert_eq!(
             acc.cards(),
             vec![Card::Denied {
-                tools: vec!["Bash(rm -rf build)".into(), "WebFetch".into()]
+                tools: vec!["Bash(rm:*)".into(), "WebFetch".into()],
+                cmds: vec!["rm -rf build".into(), "WebFetch".into()],
             }]
         );
         assert_eq!(

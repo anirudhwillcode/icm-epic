@@ -113,6 +113,21 @@ pub struct Upload {
     pub d: String,
 }
 
+/// The content of one file for the in-app viewer (`read_file`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FilePreview {
+    pub n: String,
+    pub sz: u64,
+    /// `text`, `image` or `other` (a file the viewer cannot show).
+    pub kind: String,
+    /// The text for `text`, a `data:` URL for `image`, empty for `other`.
+    #[serde(default)]
+    pub body: String,
+    /// True when the text stops at the size limit.
+    #[serde(default)]
+    pub cut: bool,
+}
+
 /// The deliverables and uploads of one epic.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EpicFiles {
@@ -211,8 +226,13 @@ pub enum Card {
     Web { items: Vec<String> },
     /// A command that runs in the background.
     Bg { t: String },
-    /// Tools that the permission settings denied, as `--allowedTools` rules.
-    Denied { tools: Vec<String> },
+    /// Tools that the permission settings denied, as short `--allowedTools`
+    /// rules, and the denied commands as the user reads them.
+    Denied {
+        tools: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        cmds: Vec<String>,
+    },
     /// The CLI compacted the conversation.
     Compact,
     /// The usage limit is reached. `at` is the reset time in Unix seconds, or 0.

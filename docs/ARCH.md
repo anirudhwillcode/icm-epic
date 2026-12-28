@@ -6,7 +6,7 @@ ICM Epic is a Tauri 2 app. A Rust core reads and writes plain files in the works
 
 | Crate | Folder | Owns |
 |---|---|---|
-| `icm-core` | `crates/core` | Shared serde types (`Epic`, `EpicSummary`, `Event`, `FileEntry`, `Upload`, `RepoRef`, `PrInfo`, `Session`, `Message`, `Config`, `SyncStatus`), `Error`, `Ctx`, `AppEvent`, `EventSink`, id and file-name checks, config load and save (`ICM_HOME`, `ICM_ROOT`). |
+| `icm-core` | `crates/core` | Shared serde types (`Epic`, `EpicSummary`, `Event`, `FileEntry`, `Upload`, `FilePreview`, `RepoRef`, `PrInfo`, `Session`, `Message`, `Config`, `SyncStatus`), `Error`, `Ctx`, `AppEvent`, `EventSink`, id and file-name checks, config load and save (`ICM_HOME`, `ICM_ROOT`). |
 | `icm-timeline` | `crates/timeline` | Milestones, notes, events and `main.html`, built on `icm_core::workspace`. Slice 2. Its old `list_epics`, `get_epic`, `create_epic`, `set_epic_status` and `watch` stubs are replaced by `icm_core::epics` and `src-tauri/src/watch.rs`. |
 | `icm-files` | `crates/files` | `uploads/`, `deliverables/`, `deliverables.yaml`. Slice 3. |
 | `icm-repos` | `crates/repos` | The repo arena (`<home>/repos.json`) and the `repos` list of an epic. Slice 4. |

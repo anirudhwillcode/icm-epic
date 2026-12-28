@@ -2,6 +2,7 @@
 import { I } from '../icons.js';
 import { esc, plural, MOD } from '../util.js';
 import { md } from '../md.js';
+import { normalize, ruleLabel } from '../rules.js';
 import { av, sic, ST } from './parts.js';
 
 const dot = s => `<span class="st ${s === 'running' ? 'run' : s === 'failed' ? 'err' : 'done'}"></span>`;
@@ -9,6 +10,14 @@ const head = (ic, title, meta = '') => `<span class="bi">${I(ic)}</span><b>${esc
 const CHEV = `<span class="chev">${I('chevR')}</span>`;
 const secs = ms => `${Math.max(1, Math.round(ms / 1000))}s`;
 const hhmm = at => new Date(at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/** The short rules and the raw calls of a Denied card. An old card has only
+ * raw `Bash(<script>)` rules: they are made short here, as the backend does. */
+export function denied(c) {
+  const tools = c.tools || [];
+  const cmds = c.cmds?.length ? c.cmds : tools.filter(t => /^Bash\(/.test(t) && t !== normalize([t])[0]).map(t => t.slice(5, -1));
+  return { rules: normalize(tools), cmds };
+}
 
 /** One card of a Claude Code feature. `last` is true on the newest reply: only there can the user act on it. */
 export function cardHTML(c, i, last) {
@@ -36,11 +45,21 @@ export function cardHTML(c, i, last) {
     case 'ask': return last
       ? `<div class="blk warn"><div class="bh">${head('ask', c.q)}</div><div class="bb">${c.opts.map(o => `<button class="opt" data-act="qPick" data-arg="${esc(o)}"><b>${esc(o)}</b></button>`).join('')}<span class="faint">Or type a different answer in the box below.</span></div></div>`
       : `<div class="note">${I('ask')}${esc(c.q)}</div>`;
-    case 'denied': return last
-      ? `<div class="blk warn"><div class="bh">${head('shield', `Your permission settings blocked ${plural(c.tools.length, 'tool')}`)}</div>
-        <div class="bb">${c.tools.map(t => `<div class="code">${esc(t)}</div>`).join('')}<span class="faint">Allow once runs the reply again with only these rules added. To always allow, use the Terminal view.</span></div>
-        <div class="bf"><button data-size="sm" data-act="mode" data-arg="term">Open Terminal</button><button data-size="sm" data-variant="primary" data-act="allow" data-arg="${i}">Allow once</button></div></div>`
-      : `<div class="note">${I('shield')}Blocked: ${esc(c.tools.join(', '))}</div>`;
+    case 'denied': {
+      const { rules, cmds } = denied(c);
+      if (!last) return `<div class="note">${I('shield')}Blocked: ${esc(rules.map(r => ruleLabel(r).t).join(', '))}</div>`;
+      const allBash = rules.every(r => ruleLabel(r).bash);
+      return `<div class="blk warn perm"><div class="bh">${head('shield', `Claude needs your OK for ${plural(rules.length, allBash ? 'command' : 'tool')}`, 'skipped')}</div>
+        <div class="bb"><p class="pwhy">Your permission settings do not allow these, so Claude skipped them. Pick what to allow, then Claude runs the reply again.</p>
+          <div class="rules" role="group" aria-label="Rules to allow">${rules.map(r => {
+            const l = ruleLabel(r);
+            return `<label class="rule" title="${esc(r)}"><input type="checkbox" checked data-rule="${esc(r)}">${I(l.bash ? 'term' : 'spark')}<code>${esc(l.t)}</code><small>${l.bash ? (l.any ? 'any arguments' : 'this command') : 'tool'}</small></label>`;
+          }).join('')}</div>
+          ${cmds.length ? `<details class="pcmds"><summary>${I('chevR')}What Claude tried to run · ${plural(cmds.length, 'call')}</summary>${cmds.map(x => `<pre class="code">${esc(x)}</pre>`).join('')}</details>` : ''}</div>
+        <div class="bf"><button data-size="sm" data-variant="ghost" data-act="mode" data-arg="term" title="Answer the prompts yourself in the interactive claude CLI">Open Terminal</button><span class="sp"></span>
+          <button data-size="sm" data-act="allowSes" data-arg="${i}" title="Allow these rules for every run of this session">Allow in this session</button>
+          <button data-size="sm" data-variant="primary" data-act="allow" data-arg="${i}" title="Allow these rules for one run">Allow once</button></div></div>`;
+    }
     case 'compact': return '<div class="sys">Conversation compacted</div>';
     case 'limit': return `<div class="blk bad"><div class="bh">${head('alert', 'Usage limit reached', c.at ? `resets at ${hhmm(c.at)}` : 'try again later')}</div></div>`;
     default: return '';
@@ -115,8 +134,8 @@ export function slashHTML(v) {
   return hit.length ? `<div class="lb">Commands</div>${hit.map(([c, d]) => `<button type="button" role="option" data-act="slashPick" data-arg="${c}"><code>${c}</code><span>${esc(d)}</span></button>`).join('')}` : '';
 }
 
-export const PM = { ask: 'Ask first', edits: 'Accept edits', plan: 'Plan mode' };
-const PMI = { ask: 'shield', edits: 'edit', plan: 'list' };
+export const PM = { ask: 'Ask first', edits: 'Accept edits', plan: 'Plan mode', auto: 'Auto' };
+const PMI = { ask: 'shield', edits: 'edit', plan: 'list', auto: 'spark' };
 export const MODEL = { '': 'Default model', opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
 
 /** The context meter: a small ring and the percent. */
@@ -167,6 +186,6 @@ export function agentHTML(e, x, { sl = 'open', draft = '', renaming = false, pm 
           ${ctxHTML(x.ctx)}
           <button type="button" class="pill" data-size="sm" data-act="model" title="Model">${esc(MODEL[model] ?? MODEL[''])}${I('chevD')}</button>
           ${busy ? `<button type="button" class="send" data-act="stop" aria-label="Stop" title="Stop">${I('stop')}</button>` : `<button class="send" data-variant="primary" aria-label="Send" id="sendBtn" ${draft.trim() ? '' : 'disabled'}>${I('up')}</button>`}</div>
-      </form><div class="hint">Runs the official claude CLI with your login and your permission settings · / for commands</div></div>`}
+      </form><div class="hint">Runs the official claude CLI with your login and your permission settings · / for commands · paste an image to attach it</div></div>`}
     </div>`;
 }

@@ -9,9 +9,9 @@ import { av } from './views/parts.js';
 import { home } from './views/home.js';
 import { overview } from './views/overview.js';
 import { repos as reposView } from './views/repos.js';
-import { files as filesView, onDrop as filesDrop } from './views/files.js';
+import { files as filesView, onDrop as filesDrop, viewer, parseFileArg } from './views/files.js';
 import { arena as arenaView, onDrop as arenaDrop } from './views/arena.js';
-import { agentHTML, liveHTML, slashHTML, SLASH, MODEL } from './views/agent.js';
+import { agentHTML, liveHTML, slashHTML, SLASH, MODEL, denied as deniedCard } from './views/agent.js';
 import { mountTerm, closeTerm } from './views/term.js';
 import { toast, onToastGo } from './ui/toast.js';
 import { openMenu, closeMenu, menuOwner, menuClick, menuKey } from './ui/menu.js';
@@ -153,17 +153,25 @@ export function renderAgent(st = compState()) {
 }
 
 /* The composer options: kept in localStorage for all sessions. */
-const PMS = ['ask', 'edits', 'plan'];
+const PMS = ['ask', 'edits', 'plan', 'auto'];
 const pm = () => (PMS.includes(local.get('icm.pm', 'edits')) ? local.get('icm.pm', 'edits') : 'edits');
 const model = () => (local.get('icm.model', '') in MODEL ? local.get('icm.model', '') : '');
 const setPm = v => { local.set('icm.pm', v); renderAgent(); };
 const nextPm = () => setPm(PMS[(PMS.indexOf(pm()) + 1) % PMS.length]);
 
 /** Sends a text from a card or a button, with the composer options. */
+/** The allow rules that the user gave for every run of one session. */
+const allowKey = (epic, id) => `icm.allow.${epic}/${id}`;
+export function sessionAllow(epic, id) {
+  try { const v = JSON.parse(local.get(allowKey(epic, id), '[]')); return Array.isArray(v) ? v.filter(r => typeof r === 'string') : []; } catch { return []; }
+}
+function setSessionAllow(epic, id, rules) { local.set(allowKey(epic, id), JSON.stringify([...new Set(rules)])); }
+
 async function sendText(text, extra = {}) {
   const e = data.epic, x = curSession(e);
   const busy = x.state === 'busy';
-  const opts = { mode: pm(), ...(model() ? { model: model() } : {}), ...extra };
+  const allow = [...new Set([...sessionAllow(e.id, x.id), ...(extra.allow || [])])];
+  const opts = { mode: pm(), ...(model() ? { model: model() } : {}), ...extra, ...(allow.length ? { allow } : {}) };
   const y = await call('send_message', { epic: e.id, session: x.id, text, ...opts });
   putSession(y);
   if (busy) toast('Queued', 'Runs when this step ends');
@@ -184,6 +192,30 @@ function mention(paths) {
   setDraft(x.id, (d.trim() ? d.trimEnd() + ' ' : '') + at + ' ');
   renderAgent();
   $('msg')?.focus();
+}
+
+const IMG_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
+/** A File as base64, without the `data:` head. */
+const toBase64 = f => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(String(r.result).split(',')[1] || '');
+  r.onerror = () => rej(r.error);
+  r.readAsDataURL(f);
+});
+
+/** Saves pasted images in uploads/ and puts them in the draft as @ mentions. */
+export async function pasteImages(files) {
+  const e = data.epic, paths = [];
+  for (const f of files) {
+    const ext = IMG_EXT[f.type];
+    if (!ext) { toast('Image not pasted', `${f.type || 'This type'} is not PNG, JPEG, GIF or WebP`, 'warning'); continue; }
+    if (f.size > 20e6) { toast('Image not pasted', 'The image is larger than 20 MB', 'warning'); continue; }
+    const u = await call('paste_image', { epic: e.id, ext, data: await toBase64(f) });
+    paths.push(`uploads/${u.n}`);
+  }
+  if (!paths.length) return;
+  mention(paths);
+  toast(paths.length > 1 ? `${paths.length} images pasted` : 'Image pasted', `Saved to uploads/ · Claude reads ${paths.length > 1 ? 'them' : 'it'} with your message`, 'success');
 }
 
 /** True when the thread shows its end, so new text may scroll it. */
@@ -403,6 +435,15 @@ async function sessionCall(cmd, extra = {}) {
   return y;
 }
 
+/** Opens the in-app viewer on one deliverable or upload. */
+export async function viewFile(kind, name) {
+  const p = await call('read_file', { epic: data.epic.id, kind, name });
+  const dlg = $('dView');
+  $('fView').innerHTML = viewer(p, kind);
+  if (!dlg.open) dlg.showModal();
+  dlg.querySelector('.fv-body').scrollTop = 0;
+}
+
 export async function act(a, arg, btn) {
   const e = data.epic;
   switch (a) {
@@ -453,9 +494,13 @@ export async function act(a, arg, btn) {
       const f = e.files[+arg];
       const fc = cmd => call(cmd, { epic: e.id, kind: 'deliverable', name: f.n }).catch(fail);
       return openMenu(btn, [
-        { i: 'ext', t: 'Open', run: () => fc('open_file') }, { i: 'folder', t: 'Show in folder', run: () => fc('reveal_file') }, '-',
+        { i: 'file', t: 'View', run: () => viewFile('deliverable', f.n).catch(fail) },
+        { i: 'ext', t: 'Open in default app', run: () => fc('open_file') }, { i: 'folder', t: 'Show in folder', run: () => fc('reveal_file') }, '-',
         { i: 'trash', t: 'Remove', v: 'danger', run: async () => { try { await call('remove_file', { epic: e.id, kind: 'deliverable', name: f.n }); await loadEpic(e.id); epicView(); } catch (err) { fail(err); } } }]);
     }
+    case 'view': { const f = parseFileArg(arg); return viewFile(f.kind, f.name); }
+    case 'fOpen': return call('open_file', { epic: e.id, ...parseFileArg(arg) });
+    case 'fReveal': return call('reveal_file', { epic: e.id, ...parseFileArg(arg) });
     case 'mkDel': {
       const u = e.uploads[+arg];
       await call('make_deliverable', { epic: e.id, name: u.n, purpose: '' });
@@ -521,9 +566,21 @@ export async function act(a, arg, btn) {
     case 'planOk': local.set('icm.pm', 'edits'); return sendText('Approved. Go ahead with the plan.', { mode: 'edits' });
     case 'planMore': local.set('icm.pm', 'plan'); renderAgent(); return $('msg')?.focus();
     case 'qPick': return sendText(arg);
-    case 'allow': {
+    case 'allow':
+    case 'allowSes': {
       const c = (curSession(e).msgs[+arg]?.cards || []).find(k => k.k === 'denied');
-      return c ? sendText('I allowed it for this run. Go on.', { allow: c.tools }) : undefined;
+      if (!c) return undefined;
+      // The rules that are still ticked on the card. Without a card in the DOM: all.
+      const box = btn?.closest('.perm');
+      const rules = box ? [...box.querySelectorAll('input[data-rule]:checked')].map(i => i.dataset.rule) : deniedCard(c).rules;
+      if (!rules.length) return toast('Nothing to allow', 'Tick at least one rule', 'warning');
+      if (a === 'allowSes') {
+        const x = curSession(e);
+        setSessionAllow(e.id, x.id, [...sessionAllow(e.id, x.id), ...rules]);
+        toast('Allowed in this session', plural(rules.length, 'rule'), 'success');
+        return sendText('I allowed it for this session. Go on.');
+      }
+      return sendText('I allowed it for this run. Go on.', { allow: rules });
     }
     case 'openUrl': return call('open_url', { url: arg });
     case 'attach': {
@@ -698,6 +755,9 @@ function wire() {
     const b = ev.target.closest('[data-act]');
     if (!ev.target.closest('#menu') && !(b && b === menuOwner())) closeMenu();
     if (b && !b.closest('#menu')) Promise.resolve(act(b.dataset.act, b.dataset.arg, b)).catch(fail);
+    // A click on a file row, outside its buttons and inputs, opens the viewer.
+    const row = !b && ev.target.closest('[data-view]');
+    if (row && !ev.target.closest('input,button,a,label')) act('view', row.dataset.view).catch(fail);
     // Tauri: "browse" uses the native dialog, so the app gets real paths.
     const drop = ev.target.closest('#fDrop');
     if (drop && isTauri()) {
@@ -771,6 +831,15 @@ function wire() {
       return sessionCall('rename_session', { name: v }).then(() => renderAgent()).catch(fail);
     }
     return undefined;
+  });
+
+  // An image pasted in the message box is saved in uploads/ and mentioned.
+  document.addEventListener('paste', ev => {
+    if (ev.target.id !== 'msg' || !data.epic) return;
+    const imgs = [...(ev.clipboardData?.items || [])].filter(i => i.kind === 'file' && i.type.startsWith('image/')).map(i => i.getAsFile()).filter(Boolean);
+    if (!imgs.length) return;
+    ev.preventDefault();
+    pasteImages(imgs).catch(fail);
   });
 
   document.addEventListener('focusout', ev => {
