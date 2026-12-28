@@ -208,6 +208,9 @@ pub struct RunInfo {
     /// The planned number of steps, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub n: Option<u32>,
+    /// The reply text so far, while it streams.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub text: String,
 }
 
 /// An agent session.

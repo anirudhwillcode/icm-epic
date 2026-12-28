@@ -100,7 +100,7 @@ export const DEMO_RUN = {
   text: 'Add a PDF export endpoint to the report engine, behind the gateway.',
   plan: {
     steps: [['eye', 'Read AGENTS.md'], ['eye', 'Read report-engine/src/report/'], ['edit', 'Edit report-engine/src/routes/export.ts'], ['edit', 'Edit report-engine/src/pdf/render.ts'], ['term', 'npm test · 18 passed'], ['branch', 'git commit']],
-    sum: 'The export endpoint is in. It returns the gateway report as a PDF, and 18 tests pass.',
+    sum: 'The PDF export is in **report-engine**.\n\n- **Route:** `GET /reports/:id/pdf`, behind the gateway.\n- **Render:** `src/pdf/render.ts` builds the PDF.\n- **Tests:** 18 pass.\n\nNext, approve the push to open the PR.',
     files: [['report-engine/src/routes/export.ts', 64, 0], ['report-engine/src/pdf/render.ts', 22, 5]],
     ask: { t: 'Push 1 branch and open a PR to dev?', prs: [['report-engine', null, 86, 5]] },
   },

@@ -18,6 +18,10 @@ pub enum Ev {
     Edit { path: String, added: u64, deleted: u64 },
     /// Text from the assistant.
     Text(String),
+    /// A piece of streamed reply text (`--include-partial-messages`).
+    Delta(String),
+    /// A new text block starts: the live text starts again.
+    TextStart,
     /// The final `result` event.
     Result(ResultInfo),
 }
@@ -175,6 +179,21 @@ pub fn parse_line(line: &str, bases: &PathBases) -> Vec<Ev> {
             }
             out
         }
+        Some("stream_event") => {
+            let e = v.get("event").unwrap_or(&serde_json::Value::Null);
+            match str_of(e, "type") {
+                "content_block_start" if e.pointer("/content_block/type").and_then(|t| t.as_str()) == Some("text") => {
+                    vec![Ev::TextStart]
+                }
+                "content_block_delta" if e.pointer("/delta/type").and_then(|t| t.as_str()) == Some("text_delta") => {
+                    match e.pointer("/delta/text").and_then(|t| t.as_str()) {
+                        Some(t) if !t.is_empty() => vec![Ev::Delta(t.to_string())],
+                        _ => vec![],
+                    }
+                }
+                _ => vec![],
+            }
+        }
         Some("result") => vec![Ev::Result(ResultInfo {
             text: str_of(&v, "result").trim().to_string(),
             is_error: v.get("is_error").and_then(|b| b.as_bool()).unwrap_or(false)
@@ -195,6 +214,10 @@ pub struct RunAcc {
     pub files: Vec<FileChange>,
     pub last_text: String,
     pub result: Option<ResultInfo>,
+    /// The reply text so far, while it streams.
+    pub live: String,
+    /// True when `live` changed since the last `take_text_change`.
+    text_changed: bool,
 }
 
 impl RunAcc {
@@ -214,6 +237,16 @@ impl RunAcc {
                 None => self.files.push((path.clone(), *added, *deleted)),
             },
             Ev::Text(t) => self.last_text = t.clone(),
+            Ev::Delta(t) => {
+                self.live.push_str(t);
+                self.text_changed = true;
+            }
+            Ev::TextStart => {
+                if !self.live.is_empty() {
+                    self.live.clear();
+                    self.text_changed = true;
+                }
+            }
             Ev::Result(r) => {
                 if self.claude_id.is_none() {
                     self.claude_id = r.session_id.clone();
@@ -222,6 +255,16 @@ impl RunAcc {
             }
         }
         false
+    }
+
+    /// Keeps the change for a later `take_text_change`.
+    pub fn mark_text_changed(&mut self) {
+        self.text_changed = true;
+    }
+
+    /// True once after the live text changed.
+    pub fn take_text_change(&mut self) -> bool {
+        std::mem::take(&mut self.text_changed)
     }
 
     /// The reply text: the result text, else the last assistant text.
@@ -256,6 +299,45 @@ mod tests {
 
     const REAL: &str = include_str!("../tests/fixtures/real_ok.jsonl");
     const EDIT: &str = include_str!("../tests/fixtures/edit_run.jsonl");
+    const PARTIAL: &str = include_str!("../tests/fixtures/partial_run.jsonl");
+
+    #[test]
+    fn text_deltas_build_the_live_text() {
+        let mut acc = RunAcc::default();
+        let mut snapshots = vec![];
+        for l in PARTIAL.lines() {
+            for ev in parse_line(l, &bases()) {
+                acc.apply(&ev);
+                if acc.take_text_change() {
+                    snapshots.push(acc.live.clone());
+                }
+            }
+        }
+        assert!(snapshots.len() > 5, "the text grows in many steps: {}", snapshots.len());
+        assert!(snapshots[0].len() < snapshots[snapshots.len() - 1].len());
+        assert!(acc.live.starts_with("- Rivers move fresh water"));
+        assert_eq!(acc.live.trim(), acc.summary().trim());
+        assert!(!acc.take_text_change(), "the flag clears");
+    }
+
+    #[test]
+    fn a_new_text_block_starts_a_new_live_text() {
+        let mut acc = RunAcc::default();
+        let d = |t: &str| {
+            format!(
+                r#"{{"type":"stream_event","event":{{"type":"content_block_delta","index":0,"delta":{{"type":"text_delta","text":"{t}"}}}}}}"#
+            )
+        };
+        let start = r#"{"type":"stream_event","event":{"type":"content_block_start","index":2,"content_block":{"type":"text","text":""}}}"#;
+        for l in [d("Let me look."), start.to_string(), d("All done.")] {
+            for ev in parse_line(&l, &bases()) {
+                acc.apply(&ev);
+            }
+        }
+        assert_eq!(acc.live, "All done.");
+        let thinking = r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"hmm"}}}"#;
+        assert!(parse_line(thinking, &bases()).is_empty(), "thinking is not shown");
+    }
 
     fn bases() -> PathBases {
         PathBases(vec![

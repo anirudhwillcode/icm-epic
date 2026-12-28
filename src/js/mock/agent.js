@@ -31,7 +31,9 @@ export default function agent(ctx) {
     if (x.name === 'New session') x.name = text.replace(/[.,!?@]/g, '').split(/\s+/).filter(Boolean).slice(0, 3).join(' ') || 'Session';
     x.state = 'busy';
     x.run = { steps: [plan.steps[0]], n: plan.steps.length };
-    const r = { plan, i: 0, t0: ctx.now().getTime(), ms };
+    const words = plan.sum.split(/(?<=\s)/), cuts = [];
+    for (let k = 0, p = 0; k < words.length; k++) { p += words[k].length; if (k % 2 === 1 || k === words.length - 1) cuts.push(p); }
+    const r = { plan, i: 0, t0: ctx.now().getTime(), ms, cuts, c: 0, gap: Math.max(1, Math.floor(ms / (cuts.length + 1))) };
     runs.set(x.id, r);
     r.timer = setTimeout(() => tick(e, x), ms);
     update(e, x);
@@ -43,7 +45,15 @@ export default function agent(ctx) {
     if (r.i < r.plan.steps.length - 1) {
       r.i++;
       x.run = { steps: r.plan.steps.slice(0, r.i + 1), n: r.plan.steps.length };
-      r.timer = setTimeout(() => tick(e, x), r.ms);
+      // The reply streams during the last step, so the run takes no longer.
+      const last = r.i === r.plan.steps.length - 1;
+      r.timer = setTimeout(() => tick(e, x), last ? r.gap : r.ms);
+      return update(e, x);
+    }
+    // Stream the reply two words at a time, as the real CLI does.
+    if (r.c < r.cuts.length) {
+      x.run = { ...x.run, text: r.plan.sum.slice(0, r.cuts[r.c++]) };
+      r.timer = setTimeout(() => tick(e, x), r.gap);
       return update(e, x);
     }
     runs.delete(x.id);

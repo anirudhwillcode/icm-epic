@@ -356,3 +356,42 @@ describe('dialog flows and menus', () => {
     expect($('fDrop').classList.contains('hot')).toBe(true);
   });
 });
+
+describe('streamed replies', () => {
+  it('a text update patches only the live part, so the composer stays', async () => {
+    const d = (await import('../src/js/mock/seed.js')).seed();
+    mock.dispose();
+    mock = createMock({ data: d, stepMs: 100000, now: () => new Date(2026, 11, 27) });
+    setMock(mock);
+    await start();
+    await act('open', 'api-gateway');
+    await go({ tab: 'agent' });
+    await act('ses', 's2');
+    await call('send_message', { epic: 'api-gateway', session: 's2', text: 'Export it' });
+    await onAgentUpdate({ epic: 'api-gateway' });
+    const box = $('msg');
+    box.value = 'typing a follow-up';
+    box.focus();
+    const x = d.epics.find(e => e.id === 'api-gateway').sessions.find(s => s.id === 's2');
+    x.run.text = 'The export is **ready**';
+    await onAgentUpdate({ epic: 'api-gateway' });
+    expect($('msg')).toBe(box);
+    expect(document.activeElement).toBe(box);
+    expect(q('#live .md strong').textContent).toBe('ready');
+  });
+
+  it('the mock run streams its reply before it ends', async () => {
+    mock.dispose();
+    mock = createMock({ stepMs: 300, now: () => new Date(2026, 11, 27) });
+    setMock(mock);
+    await start();
+    await act('open', 'api-gateway');
+    await call('send_message', { epic: 'api-gateway', session: 's2', text: 'Export it' });
+    await vi.waitFor(async () => {
+      const list = await call('list_sessions', { epic: 'api-gateway' });
+      const x = list.find(s => s.id === 's2');
+      expect(x.state).toBe('busy');
+      expect(x.run.text?.length).toBeGreaterThan(0);
+    }, { timeout: 4000, interval: 20 });
+  });
+});

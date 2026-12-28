@@ -482,6 +482,9 @@ impl Inner {
     }
 }
 
+/// The shortest time between two saves of streamed text.
+const TEXT_EVERY: Duration = Duration::from_millis(80);
+
 /// One run, on its own thread.
 struct Job {
     inner: Arc<Inner>,
@@ -522,6 +525,7 @@ impl Job {
         list[i].run = Some(RunInfo {
             steps: acc.steps.clone(),
             n: None,
+            text: acc.live.clone(),
         });
         if store::save(&self.dir, &list).is_ok() {
             emit(&self.ctx, &self.epic, &self.session);
@@ -538,6 +542,9 @@ impl Job {
         });
         let mut rd = BufReader::new(io.stdout);
         let mut buf = Vec::new();
+        // Text pieces come fast: save them at most every TEXT_EVERY, and at
+        // the end of each text block.
+        let mut saved = Instant::now() - TEXT_EVERY;
         loop {
             buf.clear();
             match rd.read_until(b'\n', &mut buf) {
@@ -546,11 +553,20 @@ impl Job {
             }
             let line = String::from_utf8_lossy(&buf);
             let mut steps_changed = false;
+            let block_end = line.contains("\"content_block_stop\"");
             for ev in parse_line(&line, bases) {
                 steps_changed |= acc.apply(&ev);
             }
-            if steps_changed && !self.live(acc) {
-                return (false, String::new());
+            let text_due = acc.take_text_change() || (block_end && !acc.live.is_empty());
+            let now = steps_changed || (text_due && (block_end || saved.elapsed() >= TEXT_EVERY));
+            if text_due && !now {
+                acc.mark_text_changed();
+            }
+            if now {
+                saved = Instant::now();
+                if !self.live(acc) {
+                    return (false, String::new());
+                }
             }
         }
         let ok = loop {

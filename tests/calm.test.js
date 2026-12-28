@@ -1,6 +1,6 @@
 // Calm view details that the real backend needs: no steps yet, a queued follow-up, an approval without PR numbers.
 import { describe, it, expect } from 'vitest';
-import { askHTML, liveHTML, agentHTML } from '../src/js/views/agent.js';
+import { askHTML, liveHTML, agentHTML, aHTML } from '../src/js/views/agent.js';
 import { epic } from './fixtures/data.js';
 
 const dom = html => { const d = document.createElement('div'); d.innerHTML = html; return d; };
@@ -49,5 +49,31 @@ describe('calm view with the real backend', () => {
     const d = dom(agentHTML(e, { ...e.sessions[1], msgs: [m] }));
     expect(d.querySelector('summary').textContent).toBe('0 steps · 1 file · +2 −1 · 3s');
     expect(d.querySelector('details').textContent).toContain('a.rs');
+  });
+
+  it('streams the reply text, as Markdown, above the live line', () => {
+    const d = dom(liveHTML({ state: 'busy', run: { steps: [['eye', 'Read a.md']], text: 'The **KYC** epic:\n- `a.pdf`' } }));
+    const t = d.querySelector('#live .ma.streaming');
+    expect(t.querySelector('strong').textContent).toBe('KYC');
+    expect(t.querySelector('li code').textContent).toBe('a.pdf');
+    expect(t.querySelector('.caret')).not.toBeNull();
+    expect(d.querySelector('#live .live').textContent).toContain('Read a.md');
+  });
+
+  it('renders a finished reply as Markdown, escaped', () => {
+    const d = dom(aHTML({ w: 'a', t: 'Done: **2 files**.\n- <b>x</b>', steps: [], files: [] }));
+    expect(d.querySelector('.md strong').textContent).toBe('2 files');
+    expect(d.querySelector('.md li').textContent).toBe('<b>x</b>');
+  });
+});
+
+
+describe('the streaming caret', () => {
+  it('sits inside the last paragraph or list item', () => {
+    const p = dom(liveHTML({ state: 'busy', run: { steps: [], text: 'One.\n\nTwo' } }));
+    expect(p.querySelector('.md p:last-child .caret')).not.toBeNull();
+    const l = dom(liveHTML({ state: 'busy', run: { steps: [], text: '- a\n- b' } }));
+    expect(l.querySelector('.md li:last-child .caret')).not.toBeNull();
+    expect(l.querySelectorAll('.caret').length).toBe(1);
   });
 });

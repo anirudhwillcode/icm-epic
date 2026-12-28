@@ -2,7 +2,14 @@
 use std::path::PathBuf;
 
 /// Added to the system prompt of every run.
-pub const SYSTEM_PROMPT: &str = "Reply in 2 or 3 short sentences. Do not paste code or diffs in the reply. \
+pub const SYSTEM_PROMPT: &str = "Write every reply in ASD-STE100 Simplified Technical English. \
+Keep each reply under 1500 characters. Start with the answer. Do not add a preamble or a closing summary. \
+Use short bullet points. Use a numbered list for steps, one action in each step, and put a condition before its action. \
+Keep instructions to 20 words or less and descriptions to 25 words or less. Use active voice and simple verb forms. \
+Use one name for one thing, short common words and American spelling. Use articles. \
+Do not use contractions, semicolons or em dashes. Do not use marketing words. \
+Use Markdown: **bold** for key names and `code` for files, commands and repos. \
+Do not paste code or diffs in the reply. \
 Change code only in the directories added with --add-dir. \
 Never run git push or gh pr create: the app asks the user first and pushes for you.";
 
@@ -49,6 +56,7 @@ pub fn calm_args(text: &str, id: IdFlag<'_>, dirs: &[PathBuf]) -> Vec<String> {
         "--output-format".into(),
         "stream-json".into(),
         "--verbose".into(),
+        "--include-partial-messages".into(),
     ];
     tail(&mut a, id, dirs);
     a
@@ -94,6 +102,15 @@ mod tests {
             .collect();
         assert_eq!(dirs, ["/w/a", "/w/b"]);
         assert!(a[pos(&a, "--append-system-prompt") + 1].contains("Never run git push"));
+        assert!(
+            a.contains(&"--include-partial-messages".to_string()),
+            "the reply streams"
+        );
+        let sp = &a[pos(&a, "--append-system-prompt") + 1];
+        assert!(
+            sp.contains("Simplified Technical English") && sp.contains("1500"),
+            "{sp}"
+        );
     }
 
     #[test]
@@ -114,6 +131,7 @@ mod tests {
     fn terminal_args_have_no_print_flag() {
         let a = term_args(IdFlag::Resume("u1"), &[PathBuf::from("/w/a")]);
         assert!(!a.contains(&"-p".to_string()));
+        assert!(!a.contains(&"--include-partial-messages".to_string()));
         assert_eq!(a[pos(&a, "--resume") + 1], "u1");
         assert!(a.contains(&"--add-dir".to_string()));
         assert!(a.contains(&"--disallowedTools".to_string()));

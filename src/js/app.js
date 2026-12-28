@@ -10,7 +10,7 @@ import { overview } from './views/overview.js';
 import { repos as reposView } from './views/repos.js';
 import { files as filesView, onDrop as filesDrop } from './views/files.js';
 import { arena as arenaView, onDrop as arenaDrop } from './views/arena.js';
-import { agentHTML } from './views/agent.js';
+import { agentHTML, liveHTML } from './views/agent.js';
 import { mountTerm, closeTerm } from './views/term.js';
 import { toast, onToastGo } from './ui/toast.js';
 import { openMenu, closeMenu, menuOwner, menuClick, menuKey } from './ui/menu.js';
@@ -128,6 +128,10 @@ export function renderAgent(st = compState()) {
   if (!x) { host.innerHTML = ''; return; }
   S.cur[e.id] = x.id;
   host.dataset.sl = S.sl;
+  const old = $('thr'), key = `${x.id}:${x.msgs.length}`;
+  const stick = !old || S.thrKey !== key || nearBottom(old);
+  const top = old ? old.scrollTop : 0;
+  S.thrKey = key;
   host.innerHTML = agentHTML(e, x, { sl: S.sl, draft: draft(x.id), renaming: S.renaming === x.id });
   if (x.mode === 'term') mountTerm($('xt'), e.id, x.id); else closeTerm();
   const t = $('msg');
@@ -135,7 +139,23 @@ export function renderAgent(st = compState()) {
   const r = $('renIn');
   if (r) { r.focus(); r.select(); }
   const th = $('thr');
-  th.scrollTop = th.scrollHeight;
+  th.scrollTop = stick ? th.scrollHeight : top;
+}
+
+/** True when the thread shows its end, so new text may scroll it. */
+const nearBottom = th => th.scrollHeight - th.scrollTop - th.clientHeight < 80;
+
+/** The session list without the live run, to see if only the run changed. */
+const shape = list => JSON.stringify(list.map(x => ({ ...x, run: !!x.run })));
+
+/** Replaces only the live part of the open busy session. False when it cannot. */
+function patchLive(x) {
+  const live = $('live'), th = $('thr');
+  if (!live || !th || x.state !== 'busy' || x.mode === 'term') return false;
+  const stick = nearBottom(th);
+  live.outerHTML = liveHTML(x);
+  if (stick) th.scrollTop = th.scrollHeight;
+  return true;
 }
 
 /** Re-renders after a background change, but not while the user types. */
@@ -462,9 +482,12 @@ export async function onAgentUpdate({ epic }) {
   try { sessions = await call('list_sessions', { epic }); } catch { return; }
   track(epic, sessions, true);
   if (data.epic && data.epic.id === epic) {
+    const same = shape(data.epic.sessions || []) === shape(sessions);
     data.epic.sessions = sessions;
     if (S.view === 'epic') {
-      if (S.tab === 'agent') { renderBar(); renderAgent(); }
+      const x = S.tab === 'agent' ? curSession(data.epic) : null;
+      if (x && same && patchLive(x)) { /* only the streamed text or the steps changed */ }
+      else if (S.tab === 'agent') { renderBar(); renderAgent(); }
       else if (S.tab === 'overview') refresh();
       else renderBar();
     }

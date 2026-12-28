@@ -1,6 +1,7 @@
 // Agent tab: the session list, the calm thread or the terminal, the composer.
 import { I } from '../icons.js';
 import { esc, plural, MOD } from '../util.js';
+import { md } from '../md.js';
 import { av, sic, ST } from './parts.js';
 
 /** Claude's reply with the folded steps and files. */
@@ -10,7 +11,7 @@ export function aHTML(m) {
   const sum = [plural(steps.length, 'step'), plural(files.length, 'file')];
   if (ad || dd) sum.push(`+${ad} −${dd}`);
   if (m.time) sum.push(m.time);
-  return `<div class="ma"><div>${esc(m.t)}</div>${steps.length || files.length ? `<details><summary>${I('chevR')}${sum.join(' · ')}</summary>
+  return `<div class="ma"><div class="md">${md(m.t)}</div>${steps.length || files.length ? `<details><summary>${I('chevR')}${sum.join(' · ')}</summary>
     <div class="steps">${steps.map(([i, t]) => `<div>${I(i)}${esc(t)}</div>`).join('')}</div>
     <div class="steps">${files.map(([f, x, y]) => `<div>${I('file')}${esc(f)}${x || y ? ` <span class="p">+${x}</span><span class="m">−${y}</span>` : ''}</div>`).join('')}</div></details>` : ''}</div>`;
 }
@@ -24,12 +25,26 @@ export function askHTML(m) {
   return `<div class="ask">${I('cloud')}<b>${esc(m.t)}</b><button data-size="sm" data-act="ask" data-arg="no">Deny</button><button data-size="sm" data-variant="primary" data-act="ask" data-arg="ok">Approve</button></div>`;
 }
 
-/** The live line of a busy session: the last step and the count. Before the first step: "Working…". */
+const CARET = '<span class="caret" aria-hidden="true"></span>';
+
+/** Puts the caret at the end of the last line of rendered Markdown. */
+const withCaret = html => {
+  const m = /(<\/p>|<\/li><\/[uo]l>|<\/h4>|<\/code><\/pre>)$/.exec(html);
+  return m ? html.slice(0, m.index) + CARET + m[0] : html + CARET;
+};
+
+/**
+ * The live part of a busy session: the reply text as it streams, then the
+ * last step and the count. Before the first step: "Working…".
+ */
 export function liveHTML(x) {
   if (x.state !== 'busy') return '';
-  if (!x.run || !x.run.steps.length) return `<div class="live">${I('loader')}Working…</div>`;
-  const s = x.run.steps, last = s[s.length - 1];
-  return `<div class="live">${I('loader')}${esc(last[1])}<span class="faint">${s.length}${x.run.n ? '/' + x.run.n : ''}</span></div>`;
+  const text = x.run?.text ? `<div class="ma streaming"><div class="md">${withCaret(md(x.run.text))}</div></div>` : '';
+  const s = x.run?.steps || [], last = s[s.length - 1];
+  const line = s.length
+    ? `<div class="live">${I('loader')}${esc(last[1])}<span class="faint">${s.length}${x.run.n ? '/' + x.run.n : ''}</span></div>`
+    : `<div class="live">${I('loader')}Working…</div>`;
+  return `<div id="live" aria-live="polite">${text}${line}</div>`;
 }
 
 /** The follow-up that waits for the run to end. */

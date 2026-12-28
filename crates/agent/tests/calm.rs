@@ -690,3 +690,25 @@ fn a_forged_claude_id_never_reaches_the_cli() {
     assert!(!a.iter().any(|x| x.contains("bypassPermissions")), "{a:?}");
     assert!(a.contains(&"--session-id".to_string()), "a fresh id is made: {a:?}");
 }
+
+#[test]
+fn the_reply_streams_while_the_run_is_busy() {
+    let d1 = r#"{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}}"#;
+    let d2 = r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello wor"}}}"#;
+    let stop = r#"{"type":"stream_event","event":{"type":"content_block_stop","index":0}}"#;
+    let pre = format!("printf '%s\\n' '{d1}' '{d2}' '{stop}'\nsleep 1");
+    let rest = r#"{"type":"result","subtype":"success","is_error":false,"duration_ms":1200,"result":"Hello world.","session_id":"11111111-2222-3333-4444-555555555555"}"#;
+    let e = Env::with(rest, &pre, 0);
+    let s = e.rt.create_session(&e.ctx, "kyc").unwrap();
+    e.rt.send_message(&e.ctx, "kyc", &s.id, "hi").unwrap();
+    wait(|| {
+        let x = e.get(&s.id);
+        x.state == SessionState::Busy && x.run.as_ref().is_some_and(|r| r.text == "Hello wor")
+    });
+    let done = e.wait_state(&s.id, SessionState::Done);
+    assert!(done.run.is_none());
+    match done.msgs.last().unwrap() {
+        Message::Assistant { t, .. } => assert_eq!(t, "Hello world."),
+        m => panic!("{m:?}"),
+    }
+}

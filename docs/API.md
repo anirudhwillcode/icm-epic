@@ -80,7 +80,7 @@ The `Crate function` column names the domain function that the thin wrapper call
 - `stop_session` sets `state: "idle"`, clears `run` and `queue` and adds `{w:"a", t:"Stopped. Nothing was pushed.", steps:[], files:[], time:""}`.
 - At the end of a run the core adds the `a` message, then an `ask` message when there are commits to push, and sets `state` to `needs` (ask) or `done`. It adds a `ses` event (`t`: session name, `s: "Agent session"`).
 - `answer_ask` with `approve: true` runs `push_session` (which adds the one `pr` event: `PR #143 + PR #88 opened`, `s: "<session name> → <prBase>"`), fills the PR numbers in the `ask` message (`prs[i][1]`), sets `done: "ok"` and updates `prs` of the epic. The agent adds no `pr` event of its own. With `approve: false` it sets `done: "no"` and pushes nothing. In both cases the state becomes `done`.
-- Agent runs (`icm-agent`): each turn runs `<claudeBin> -p <text> --output-format stream-json --verbose --append-system-prompt <short-reply prompt> --permission-mode acceptEdits --session-id <uuid>|--resume <claudeId> --disallowedTools "Bash(git push:*)" "Bash(gh pr create:*)" --add-dir <worktree>...` in the epic folder, one process per session. The `--add-dir` paths come from `icm_gitops::ensure_worktrees`; when it fails the run goes on without them. Each tool call is a step (`Read` eye, `Edit`/`Write` edit, `Bash` term, `Grep`/`Glob` search, other tools dot); `Edit`/`Write` also give a file entry with rough line counts. `run.steps` is saved and `agent://update` is sent after each new step; `run` is `{steps: []}` before the first step. A `busy` session with no live process (the app was closed during a run) is reset to `idle` when it is read. A failed first turn clears `claudeId`; a resume that the CLI does not know is retried with `--session-id`. When the CLI fails without a result, the reply is `Claude failed: <stderr tail>` and the state is `idle`. The `ses` event is added only for a successful run, before the new state is saved.
+- Agent runs (`icm-agent`): each turn runs `<claudeBin> -p <text> --output-format stream-json --verbose --include-partial-messages --append-system-prompt <reply prompt: STE, under 1500 characters, Markdown> --permission-mode acceptEdits --session-id <uuid>|--resume <claudeId> --disallowedTools "Bash(git push:*)" "Bash(gh pr create:*)" --add-dir <worktree>...` in the epic folder, one process per session. The `--add-dir` paths come from `icm_gitops::ensure_worktrees`; when it fails the run goes on without them. Each tool call is a step (`Read` eye, `Edit`/`Write` edit, `Bash` term, `Grep`/`Glob` search, other tools dot); `Edit`/`Write` also give a file entry with rough line counts. `run.steps` is saved and `agent://update` is sent after each new step. The reply text streams into `run.text`: it is saved at most every 80 ms and at the end of each text block; `run` is `{steps: []}` before the first step. A `busy` session with no live process (the app was closed during a run) is reset to `idle` when it is read. A failed first turn clears `claudeId`; a resume that the CLI does not know is retried with `--session-id`. When the CLI fails without a result, the reply is `Claude failed: <stderr tail>` and the state is `idle`. The `ses` event is added only for a successful run, before the new state is saved.
 - `stop_session` on a session that is neither running nor waiting for approval changes nothing. `answer_ask` fails with `invalid input` when no card is open, and a failed push leaves the card open (state `needs`). The `pr` event is added by `icm_gitops::push_session`, not by the agent.
 - `term_open` runs `<claudeBin> --resume <claudeId>` (or `--session-id <new uuid>` when the session has none) in a PTY, in the epic folder, with the same `--add-dir`, `--disallowedTools` and prompt arguments. A new id is saved in `claudeId` when the user first presses Enter, so a terminal that was never used leaves no id. `term_close` of an id that is gone is not an error; `term_write` and `term_resize` of one fail with `not found`. The PTY is killed when it is closed or when the app ends.
 - `term_write.data` is UTF-8 text from xterm.js. `term://data.data` is base64 bytes from the PTY.
@@ -167,7 +167,7 @@ type AskPr = [repo: string, prNumber: number | null, added: number, deleted: num
 
 type Message =
   | { w: "u"; t: string }
-  | { w: "a"; t: string; steps: Step[]; files: FileChange[]; time: string }   // time "1m 48s"
+  | { w: "a"; t: string; steps: Step[]; files: FileChange[]; time: string }   // t is Markdown; time "1m 48s"
   | { w: "ask"; t: string; prs: AskPr[]; done?: "ok" | "no" };
 
 type Session = {
@@ -175,7 +175,7 @@ type Session = {
   state: "idle" | "busy" | "needs" | "done";
   mode: "calm" | "term";
   msgs: Message[];
-  run?: { steps: Step[]; n?: number };  // live steps of a busy session; n = planned step count
+  run?: { steps: Step[]; n?: number; text?: string };  // live steps of a busy session; n = planned step count; text = the reply so far (Markdown)
   queue?: string;                       // follow-up that runs after this run
   claudeId?: string;                    // claude CLI session id for --resume
 };
