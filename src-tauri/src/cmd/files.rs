@@ -1,6 +1,6 @@
 use super::{err, open_path, parse, CmdResult};
 use crate::state::AppState;
-use icm_core::{FileEntry, Upload};
+use icm_core::{FileEntry, FilePreview, Upload};
 use std::path::PathBuf;
 use tauri::{AppHandle, State};
 
@@ -8,6 +8,11 @@ use tauri::{AppHandle, State};
 pub fn upload_files(state: State<'_, AppState>, epic: String, paths: Vec<String>) -> CmdResult<Vec<Upload>> {
     let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     icm_files::upload_files(&state.ctx(), &epic, &paths).map_err(err)
+}
+
+#[tauri::command(async)]
+pub fn paste_image(state: State<'_, AppState>, epic: String, ext: String, data: String) -> CmdResult<Upload> {
+    icm_files::paste_image(&state.ctx(), &epic, &ext, &data).map_err(err)
 }
 
 #[tauri::command(async)]
@@ -40,6 +45,11 @@ pub fn open_file(
 ) -> CmdResult<()> {
     let p = icm_files::file_path(&state.ctx(), &epic, parse(&kind)?, &name).map_err(err)?;
     open_path(&app, &p)
+}
+
+#[tauri::command(async)]
+pub fn read_file(state: State<'_, AppState>, epic: String, kind: String, name: String) -> CmdResult<FilePreview> {
+    icm_files::read_file(&state.ctx(), &epic, parse(&kind)?, &name).map_err(err)
 }
 
 #[tauri::command(async)]

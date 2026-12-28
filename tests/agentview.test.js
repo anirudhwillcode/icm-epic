@@ -74,11 +74,23 @@ describe('feature cards', () => {
     const q = card({ k: 'ask', q: 'Which base?', opts: ['dev', 'main "x"'] });
     expect([...q.querySelectorAll('[data-act=qPick]')].map(b => b.dataset.arg)).toEqual(['dev', 'main "x"']);
     expect(card({ k: 'ask', q: 'Which base?', opts: ['dev'] }, 1, false).textContent).toBe('Which base?');
-    const den = card({ k: 'denied', tools: ['Bash(rm -rf build)', 'WebFetch'] });
-    expect(den.querySelector('b').textContent).toBe('Your permission settings blocked 2 tools');
-    expect([...den.querySelectorAll('.code')].map(x => x.textContent)).toEqual(['Bash(rm -rf build)', 'WebFetch']);
-    expect([...den.querySelectorAll('[data-act]')].map(b => `${b.dataset.act}:${b.dataset.arg}`)).toEqual(['mode:term', 'allow:3']);
+    const den = card({ k: 'denied', tools: ['Bash(rm:*)', 'WebFetch'], cmds: ['rm -rf build', 'WebFetch'] });
+    expect(den.querySelector('b').textContent).toBe('Claude needs your OK for 2 tools');
+    expect([...den.querySelectorAll('input[data-rule]')].map(x => [x.dataset.rule, x.checked])).toEqual([['Bash(rm:*)', true], ['WebFetch', true]]);
+    expect([...den.querySelectorAll('.rule')].map(x => `${x.querySelector('code').textContent}|${x.querySelector('small').textContent}`)).toEqual(['rm|any arguments', 'WebFetch|tool']);
+    expect([...den.querySelectorAll('.pcmds .code')].map(x => x.textContent)).toEqual(['rm -rf build', 'WebFetch']);
+    expect([...den.querySelectorAll('[data-act]')].map(b => `${b.dataset.act}:${b.dataset.arg}`)).toEqual(['mode:term', 'allowSes:3', 'allow:3']);
     expect(card({ k: 'denied', tools: ['WebFetch'] }, 1, false).textContent).toBe('Blocked: WebFetch');
+  });
+
+  it('an old denied card with raw scripts shows short rules and the scripts', () => {
+    const raw = 'Bash(cd /w && git status && cat >> a.rs <<\'EOF\'\nfn x() {}\nEOF)';
+    const den = card({ k: 'denied', tools: [raw, 'Bash(npm test)'] });
+    expect(den.querySelector('b').textContent).toBe('Claude needs your OK for 4 commands');
+    expect([...den.querySelectorAll('input[data-rule]')].map(x => x.dataset.rule)).toEqual(['Bash(cd:*)', 'Bash(git status:*)', 'Bash(cat:*)', 'Bash(npm test)']);
+    expect(den.querySelector('.rule:last-child small').textContent).toBe('this command');
+    expect([...den.querySelectorAll('.pcmds .code')].map(x => x.textContent)).toEqual([raw.slice(5, -1)]);
+    expect(card({ k: 'denied', tools: [raw] }, 1, false).textContent).toBe('Blocked: cd, git status, cat');
   });
 
   it('web sources open only web links; a search query is plain text', () => {

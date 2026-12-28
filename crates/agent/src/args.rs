@@ -10,11 +10,7 @@ Use one name for one thing, short common words and American spelling. Use articl
 Do not use contractions, semicolons or em dashes. Do not use marketing words. \
 Use Markdown: **bold** for key names and `code` for files, commands and repos. \
 Do not paste code or diffs in the reply. \
-Change code only in the directories added with --add-dir. \
-Never run git push or gh pr create: the app asks the user first and pushes for you.";
-
-/// Tools that Claude may never use.
-pub const DISALLOWED: [&str; 2] = ["Bash(git push:*)", "Bash(gh pr create:*)"];
+Change code only in the directories added with --add-dir.";
 
 /// Which session id flag to use.
 /// Options of one Calm run, from the composer.
@@ -22,14 +18,14 @@ pub const DISALLOWED: [&str; 2] = ["Bash(git push:*)", "Bash(gh pr create:*)"];
 pub struct RunOpts {
     /// `opus`, `sonnet` or `haiku`. None uses the CLI default.
     pub model: Option<String>,
-    /// `ask`, `edits` or `plan`. None is `edits`.
+    /// `ask`, `edits`, `plan` or `auto`. None is `edits`.
     pub mode: Option<String>,
     /// `--allowedTools` rules that the user allowed for this run.
     pub allow: Vec<String>,
 }
 
 pub const MODELS: [&str; 3] = ["opus", "sonnet", "haiku"];
-pub const MODES: [&str; 3] = ["ask", "edits", "plan"];
+pub const MODES: [&str; 4] = ["ask", "edits", "plan", "auto"];
 
 impl RunOpts {
     /// Checks the values. An allow rule is one line of 300 characters or less.
@@ -57,6 +53,9 @@ impl RunOpts {
         match self.mode.as_deref() {
             Some("ask") => "default",
             Some("plan") => "plan",
+            // Claude works on its own: a classifier approves safe tool calls and
+            // blocks risky ones. Your own Claude Code settings still apply.
+            Some("auto") => "auto",
             _ => "acceptEdits",
         }
     }
@@ -87,8 +86,6 @@ fn tail(a: &mut Vec<String>, id: IdFlag<'_>, dirs: &[PathBuf], opts: &RunOpts) {
         IdFlag::New(i) => a.extend(["--session-id".into(), i.into()]),
         IdFlag::Resume(i) => a.extend(["--resume".into(), i.into()]),
     }
-    a.push("--disallowedTools".into());
-    a.extend(DISALLOWED.iter().map(|s| s.to_string()));
     for d in dirs {
         a.push("--add-dir".into());
         a.push(d.to_string_lossy().into_owned());
@@ -146,8 +143,10 @@ mod tests {
         assert_eq!(a[pos(&a, "--permission-mode") + 1], "acceptEdits");
         assert_eq!(a[pos(&a, "--session-id") + 1], "u1");
         assert!(!a.contains(&"--resume".to_string()));
-        let d = pos(&a, "--disallowedTools");
-        assert_eq!(&a[d + 1..d + 3], ["Bash(git push:*)", "Bash(gh pr create:*)"]);
+        assert!(
+            !a.contains(&"--disallowedTools".to_string()),
+            "push and PRs follow the user's own Claude Code settings"
+        );
         let dirs: Vec<_> = a
             .iter()
             .enumerate()
@@ -155,7 +154,7 @@ mod tests {
             .map(|(i, _)| a[i + 1].clone())
             .collect();
         assert_eq!(dirs, ["/w/a", "/w/b"]);
-        assert!(a[pos(&a, "--append-system-prompt") + 1].contains("Never run git push"));
+        assert!(!a[pos(&a, "--append-system-prompt") + 1].contains("git push"));
         assert!(
             a.contains(&"--include-partial-messages".to_string()),
             "the reply streams"
@@ -188,7 +187,7 @@ mod tests {
         assert!(!a.contains(&"--include-partial-messages".to_string()));
         assert_eq!(a[pos(&a, "--resume") + 1], "u1");
         assert!(a.contains(&"--add-dir".to_string()));
-        assert!(a.contains(&"--disallowedTools".to_string()));
+        assert!(!a.contains(&"--disallowedTools".to_string()));
     }
 
     #[test]
@@ -204,7 +203,6 @@ mod tests {
         assert_eq!(a[pos(&a, "--permission-mode") + 1], "plan");
         let i = pos(&a, "--allowedTools");
         assert_eq!(&a[i + 1..i + 3], ["Bash(ls -1)", "WebFetch"]);
-        assert!(pos(&a, "--disallowedTools") > i, "the push rules stay");
         let ask = RunOpts {
             mode: Some("ask".into()),
             ..Default::default()
@@ -212,6 +210,13 @@ mod tests {
         let a = calm_args("x", IdFlag::New("u"), &[], &ask);
         assert_eq!(a[pos(&a, "--permission-mode") + 1], "default");
         assert!(!a.contains(&"--model".to_string()) && !a.contains(&"--allowedTools".to_string()));
+        let auto = RunOpts {
+            mode: Some("auto".into()),
+            ..Default::default()
+        };
+        assert!(auto.check().is_ok());
+        let a = calm_args("x", IdFlag::New("u"), &[], &auto);
+        assert_eq!(a[pos(&a, "--permission-mode") + 1], "auto");
     }
 
     #[test]

@@ -489,3 +489,124 @@ fn large_batch_of_files() {
     assert_eq!(r.len(), 300);
     assert_eq!(list_files(&f.ctx, &f.id()).unwrap().uploads.len(), 300);
 }
+
+#[test]
+fn unbase64_reads_what_base64_writes() {
+    let cases: [&[u8]; 5] = [b"", b"a", b"ab", b"abc", b"\x89PNG\r\n\x1a\n\0\xff"];
+    for b in cases {
+        assert_eq!(unbase64(&icm_core::base64(b)).unwrap(), b);
+    }
+    assert!(unbase64("ab$c").is_none());
+}
+
+#[test]
+fn paste_image_saves_an_upload_and_an_event() {
+    let f = fx();
+    let png = icm_core::base64(b"\x89PNG\r\n\x1a\nrest");
+    let a = paste_image(&f.ctx, &f.id(), "png", &png).unwrap();
+    let b = paste_image(&f.ctx, &f.id(), "png", &png).unwrap();
+    assert!(a.n.starts_with("pasted-") && a.n.ends_with(".png"), "{}", a.n);
+    assert_ne!(a.n, b.n, "a second paste in the same second gets a number");
+    assert_eq!(a.sz, 12);
+    assert_eq!(
+        fs::read(f.dir.join("uploads").join(&a.n)).unwrap(),
+        b"\x89PNG\r\n\x1a\nrest"
+    );
+    assert_eq!(f.file_events().last().unwrap().s, "Pasted");
+    let jpg = icm_core::base64(&[0xFF, 0xD8, 0xFF, 0xE0]);
+    assert!(paste_image(&f.ctx, &f.id(), "jpeg", &jpg).unwrap().n.ends_with(".jpg"));
+}
+
+#[test]
+fn paste_image_refuses_bad_input() {
+    let f = fx();
+    let png = icm_core::base64(b"\x89PNG\r\n\x1a\nrest");
+    for (ext, data) in [
+        ("svg", png.as_str()),
+        ("../x", png.as_str()),
+        ("png", "%%%"),
+        ("gif", png.as_str()),
+    ] {
+        assert!(
+            matches!(paste_image(&f.ctx, &f.id(), ext, data), Err(Error::Invalid(_))),
+            "{ext}"
+        );
+    }
+    assert!(matches!(
+        paste_image(&f.ctx, "nope", "png", &png),
+        Err(Error::NotFound(_))
+    ));
+}
+
+fn put(f: &Fx, kind: &str, name: &str, body: &[u8]) {
+    fs::create_dir_all(f.dir.join(kind)).unwrap();
+    fs::write(f.dir.join(kind).join(name), body).unwrap();
+}
+
+#[test]
+fn read_file_returns_text() {
+    let f = fx();
+    put(&f, "deliverables", "plan.md", "# Plan\n- Übersicht 📊\n".as_bytes());
+    let r = read_file(&f.ctx, &f.id(), FileKind::Deliverable, "plan.md").unwrap();
+    assert_eq!(r.kind, "text");
+    assert_eq!(r.body, "# Plan\n- Übersicht 📊\n");
+    assert_eq!(r.sz, r.body.len() as u64);
+    assert!(!r.cut);
+}
+
+#[test]
+fn read_file_cuts_long_text_at_a_full_character() {
+    let f = fx();
+    let mut body = vec![b'a'; TEXT_LIMIT as usize - 1];
+    body.extend("é and more".as_bytes());
+    put(&f, "uploads", "long.txt", &body);
+    let r = read_file(&f.ctx, &f.id(), FileKind::Upload, "long.txt").unwrap();
+    assert_eq!(r.kind, "text");
+    assert!(r.cut);
+    assert_eq!(r.body.len(), TEXT_LIMIT as usize - 1);
+}
+
+#[test]
+fn read_file_returns_an_image_as_a_data_url() {
+    let f = fx();
+    put(&f, "uploads", "dot.PNG", b"\x89PNG\r\n");
+    let r = read_file(&f.ctx, &f.id(), FileKind::Upload, "dot.PNG").unwrap();
+    assert_eq!(r.kind, "image");
+    assert_eq!(r.body, "data:image/png;base64,iVBORw0K");
+}
+
+#[test]
+fn read_file_gives_other_for_binary_data() {
+    let f = fx();
+    put(&f, "uploads", "a.bin", b"ab\0cd");
+    put(&f, "uploads", "b.pdf", b"%PDF-1.7 \xff\xfe");
+    for n in ["a.bin", "b.pdf"] {
+        let r = read_file(&f.ctx, &f.id(), FileKind::Upload, n).unwrap();
+        assert_eq!((r.kind.as_str(), r.body.as_str()), ("other", ""), "{n}");
+    }
+}
+
+#[test]
+fn read_file_checks_the_name_and_the_kind() {
+    let f = fx();
+    put(&f, "uploads", "a.txt", b"x");
+    assert!(matches!(
+        read_file(&f.ctx, &f.id(), FileKind::Deliverable, "a.txt"),
+        Err(Error::NotFound(_))
+    ));
+    for bad in BAD {
+        assert!(matches!(
+            read_file(&f.ctx, &f.id(), FileKind::Upload, bad),
+            Err(Error::Invalid(_))
+        ));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn read_file_refuses_a_symlink() {
+    let f = fx();
+    let secret = f.src_file("secret", "k");
+    std::os::unix::fs::symlink(&secret, f.dir.join("uploads/l")).unwrap();
+    assert!(read_file(&f.ctx, &f.id(), FileKind::Upload, "l").is_err());
+}

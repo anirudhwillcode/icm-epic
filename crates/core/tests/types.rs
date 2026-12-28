@@ -65,7 +65,8 @@ fn messages_use_the_w_tag() {
         vec![
             Card::Think { ms: 1200 },
             Card::Denied {
-                tools: vec!["WebFetch".into()]
+                tools: vec!["WebFetch".into()],
+                cmds: vec![],
             }
         ]
     );

@@ -286,7 +286,10 @@ fn the_command_line_and_cwd() {
     assert!(a.contains(&"--verbose".to_string()));
     assert_eq!(flag(a, "--session-id"), d.claude_id.as_deref().unwrap());
     assert_eq!(flag(a, "--permission-mode"), "acceptEdits");
-    assert!(a.contains(&"Bash(git push:*)".to_string()) && a.contains(&"Bash(gh pr create:*)".to_string()));
+    assert!(
+        !a.contains(&"--disallowedTools".to_string()),
+        "push and PRs follow the user's own settings"
+    );
     assert_eq!(a.iter().filter(|x| *x == "--add-dir").count(), 2);
     assert!(a.contains(&"/wt/a".to_string()) && a.contains(&"/wt/b".to_string()));
     assert_eq!(e.git.calls.lock().unwrap()[0], format!("ensure kyc/{}", s.id));

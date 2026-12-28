@@ -5,7 +5,9 @@
 //! not listed, not opened, not removed and not copied into the epic.
 //! See `docs/API.md`.
 use icm_core::workspace as ws;
-use icm_core::{valid_file_name, Ctx, EpicFiles, Error, Event, EventKind, FileEntry, FileKind, Result, Upload};
+use icm_core::{
+    valid_file_name, Ctx, EpicFiles, Error, Event, EventKind, FileEntry, FileKind, FilePreview, Result, Upload,
+};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -165,6 +167,94 @@ pub fn upload_files(ctx: &Ctx, epic: &str, paths: &[PathBuf]) -> Result<Vec<Uplo
     Ok(done)
 }
 
+/// The largest image that `paste_image` takes.
+pub const PASTE_LIMIT: usize = 20 * 1024 * 1024;
+
+/// Standard base64 (RFC 4648) to bytes. Padding and line breaks are allowed.
+fn unbase64(s: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(s.len() / 4 * 3);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in s.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' => break,
+            b'\r' | b'\n' => continue,
+            _ => return None,
+        };
+        acc = (acc << 6) | u32::from(v);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
+/// True when the bytes start like an image of this extension.
+fn looks_like(ext: &str, b: &[u8]) -> bool {
+    match ext {
+        "png" => b.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "jpg" => b.starts_with(&[0xFF, 0xD8, 0xFF]),
+        "gif" => b.starts_with(b"GIF87a") || b.starts_with(b"GIF89a"),
+        "webp" => b.len() > 12 && b.starts_with(b"RIFF") && &b[8..12] == b"WEBP",
+        _ => false,
+    }
+}
+
+/// Saves a pasted image (base64) as `uploads/pasted-<date>-<time>.<ext>` and
+/// adds one `file` event. `ext` is `png`, `jpg`, `gif` or `webp`, and the
+/// bytes must be that kind of image.
+pub fn paste_image(ctx: &Ctx, epic: &str, ext: &str, data: &str) -> Result<Upload> {
+    let dir = epic_dir(ctx, epic)?;
+    let ext = if ext == "jpeg" { "jpg" } else { ext };
+    if !["png", "jpg", "gif", "webp"].contains(&ext) {
+        return Err(Error::Invalid(format!("image type {ext:?}")));
+    }
+    if data.len() / 4 * 3 > PASTE_LIMIT + 3 {
+        return Err(Error::Invalid("the image is larger than 20 MB".into()));
+    }
+    let bytes = unbase64(data).ok_or_else(|| Error::Invalid("bad image data".into()))?;
+    if !looks_like(ext, &bytes) {
+        return Err(Error::Invalid(format!("the data is not a {ext} image")));
+    }
+    let up = dir.join(ws::UPLOADS);
+    let del = dir.join(ws::DELIVERABLES);
+    fs::create_dir_all(&up)?;
+    let name = chrono::Local::now().format("pasted-%Y-%m-%d-%H%M%S").to_string() + "." + ext;
+    let mut n = 1;
+    let dest_name = loop {
+        let cand = if n == 1 { name.clone() } else { numbered(&name, n) };
+        n += 1;
+        if fs::symlink_metadata(del.join(&cand)).is_ok() {
+            continue;
+        }
+        let dest = up.join(&cand);
+        let mut out = match fs::OpenOptions::new().write(true).create_new(true).open(&dest) {
+            Ok(f) => f,
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        };
+        if let Err(e) = io::Write::write_all(&mut out, &bytes).and_then(|_| out.sync_all()) {
+            drop(out);
+            let _ = fs::remove_file(&dest);
+            return Err(e.into());
+        }
+        break cand;
+    };
+    log(&dir, dest_name.clone(), "Pasted");
+    Ok(Upload {
+        n: dest_name,
+        sz: bytes.len() as u64,
+        d: ws::today(),
+    })
+}
+
 /// Writes or clears one purpose in `deliverables.yaml`.
 fn store_purpose(dir: &Path, name: &str, purpose: &str) -> Result<()> {
     let mut m = ws::read_purposes(dir)?;
@@ -223,6 +313,74 @@ pub fn remove_file(ctx: &Ctx, epic: &str, kind: FileKind, name: &str) -> Result<
 /// The checked absolute path of a file, for open and reveal.
 pub fn file_path(ctx: &Ctx, epic: &str, kind: FileKind, name: &str) -> Result<PathBuf> {
     regular_file(&epic_dir(ctx, epic)?, kind, name)
+}
+
+/// The viewer shows at most this much text.
+pub const TEXT_LIMIT: u64 = 512 * 1024;
+/// The viewer shows images up to this size.
+pub const IMAGE_LIMIT: u64 = 10 * 1024 * 1024;
+
+/// The MIME type of an image the webview can show, from the extension.
+fn image_mime(name: &str) -> Option<&'static str> {
+    let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
+    Some(match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "bmp" => "image/bmp",
+        "ico" => "image/x-icon",
+        "avif" => "image/avif",
+        _ => return None,
+    })
+}
+
+/// Cuts UTF-8 bytes at the last full character. `None` when the bytes are
+/// not text (a NUL byte, or bad UTF-8 before the cut).
+fn as_text(bytes: &[u8], cut: bool) -> Option<String> {
+    if bytes.contains(&0) {
+        return None;
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(s) => Some(s.to_string()),
+        // A cut can split one character: at most 3 bytes are left over.
+        Err(e) if cut && e.error_len().is_none() && bytes.len() - e.valid_up_to() < 4 => {
+            Some(String::from_utf8_lossy(&bytes[..e.valid_up_to()]).into_owned())
+        }
+        Err(_) => None,
+    }
+}
+
+/// Reads a file for the in-app viewer: text (cut at `TEXT_LIMIT`), an image
+/// as a `data:` URL, or `other` with no body.
+pub fn read_file(ctx: &Ctx, epic: &str, kind: FileKind, name: &str) -> Result<FilePreview> {
+    use std::io::Read;
+    let p = regular_file(&epic_dir(ctx, epic)?, kind, name)?;
+    let sz = fs::metadata(&p)?.len();
+    let mut out = FilePreview {
+        n: name.to_string(),
+        sz,
+        kind: "other".into(),
+        body: String::new(),
+        cut: false,
+    };
+    if let Some(mime) = image_mime(name) {
+        if sz <= IMAGE_LIMIT {
+            out.kind = "image".into();
+            out.body = format!("data:{mime};base64,{}", icm_core::base64(&fs::read(&p)?));
+        }
+        return Ok(out);
+    }
+    let mut buf = Vec::new();
+    fs::File::open(&p)?.take(TEXT_LIMIT).read_to_end(&mut buf)?;
+    let cut = sz > buf.len() as u64;
+    if let Some(text) = as_text(&buf, cut) {
+        out.kind = "text".into();
+        out.body = text;
+        out.cut = cut;
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

@@ -1,4 +1,8 @@
-// Mock: upload_files, make_deliverable, set_purpose, remove_file, open_file, reveal_file.
+// Mock: upload_files, paste_image, make_deliverable, set_purpose, remove_file, open_file, read_file, reveal_file.
+const IMG = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif'];
+const TEXT = ['md', 'txt', 'json', 'jsonl', 'yaml', 'yml', 'csv', 'tsv', 'log', 'html', 'xml', 'js', 'ts', 'rs', 'py', 'sh', 'toml', 'sql', 'css'];
+/** A 1x1 grey PNG. */
+const DOT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 const base = p => String(p).replace(/[\\/]+$/, '').split(/[\\/]/).pop();
 /** One visible path part, like icm_core::valid_file_name plus no leading dot. */
 const okName = n => !!n && n !== '.' && n !== '..' && !/[\\/\0]/.test(n) && !n.startsWith('.');
@@ -41,6 +45,17 @@ export default function files(ctx) {
         ctx.changed(epic);
         return added;
       },
+      paste_image: ({ epic, ext, data }) => {
+        const e = ctx.epic(epic);
+        const x = ext === 'jpeg' ? 'jpg' : ext;
+        if (!['png', 'jpg', 'gif', 'webp'].includes(x)) throw `invalid input: image type ${JSON.stringify(ext)}`;
+        if (typeof data !== 'string' || !data || !/^[A-Za-z0-9+/=\r\n]+$/.test(data)) throw 'invalid input: bad image data';
+        const d = ctx.today(), u = { n: free(e, `pasted-${d}-120000.${x}`), sz: Math.floor((data.length * 3) / 4), d };
+        e.uploads.unshift(u);
+        ctx.addEvent(e, { d, k: 'file', t: u.n, s: 'Pasted' });
+        ctx.changed(epic);
+        return u;
+      },
       make_deliverable: ({ epic, name, purpose = '' }) => {
         const e = ctx.epic(epic);
         const [l, i] = find(e, 'upload', name);
@@ -67,6 +82,14 @@ export default function files(ctx) {
         return null;
       },
       open_file: ({ epic, kind, name }) => { find(ctx.epic(epic), kind, name); return null; },
+      read_file: ({ epic, kind, name }) => {
+        const [l, i] = find(ctx.epic(epic), kind, name), f = l[i];
+        const ext = (name.split('.').pop() || '').toLowerCase();
+        const out = { n: f.n, sz: f.sz, kind: 'other', body: '', cut: false };
+        if (IMG.includes(ext)) return { ...out, kind: 'image', body: DOT };
+        if (TEXT.includes(ext) || !name.includes('.')) return { ...out, kind: 'text', body: `# ${f.n}\n\nThe mock backend has no file content. The Tauri app shows the real text.\n` };
+        return out;
+      },
       reveal_file: ({ epic, kind, name }) => { find(ctx.epic(epic), kind, name); return null; },
     },
   };

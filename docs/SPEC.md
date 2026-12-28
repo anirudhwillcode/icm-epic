@@ -46,7 +46,7 @@ Event kinds (`k`): `ms` milestone, `pr` pull request, `file` file, `ses` agent s
 5. **Repo arena:** add a local git repo by drag and drop or by path. The app keeps the real path.
 6. **Agent, Calm view:** many sessions in each epic. Each session runs `claude -p --output-format stream-json --input-format stream-json --resume <id>` in the epic folder, with `--add-dir` for each worktree. The app shows short replies and folds the steps.
 7. **Agent, Terminal view:** the real interactive `claude --resume <id>` in a PTY, shown with xterm.js. All Claude Code commands work here.
-8. **Git and PRs:** each session gets its own worktree for each repo. Claude cannot push. The app asks you, and then it runs `git push` and `gh pr create`.
+8. **Git and PRs:** each session gets its own worktree for each repo. Claude can run `git push` and `gh pr create` when your own Claude Code settings allow it. When Claude does not push, the app asks you, and then it runs `git push` and `gh pr create`.
 9. **Sync:** the workspace root is a git repo. "Sync now" commits and pushes it to GitHub.
 10. **Shell:** `Ctrl+K` palette, light, dark and system theme, the app reopens the last epic, and a native notification shows when a session needs you.
 

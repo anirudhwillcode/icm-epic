@@ -111,7 +111,7 @@ fn a_new_session_opens_with_session_id_and_the_worktrees() {
     let o = e.wait_out(&id, "CWD:");
     assert!(o.contains("--session-id "), "{o}");
     assert!(o.contains("--add-dir /wt/a"), "{o}");
-    assert!(o.contains("--disallowedTools Bash(git push:*)"), "{o}");
+    assert!(!o.contains("--disallowedTools"), "{o}");
     assert!(
         o.contains(&format!("CWD:{}", e.epic.canonicalize().unwrap().display())),
         "{o}"

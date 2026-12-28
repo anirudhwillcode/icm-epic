@@ -1582,7 +1582,7 @@ dependencies = [
 
 [[package]]
 name = "icm-agent"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "icm-core",
  "icm-gitops",
@@ -1596,7 +1596,7 @@ dependencies = [
 
 [[package]]
 name = "icm-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1608,7 +1608,7 @@ dependencies = [
 
 [[package]]
 name = "icm-epic"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "icm-agent",
  "icm-core",
@@ -1632,8 +1632,9 @@ dependencies = [
 
 [[package]]
 name = "icm-files"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
+ "chrono",
  "icm-core",
  "serde",
  "serde_json",
@@ -1642,7 +1643,7 @@ dependencies = [
 
 [[package]]
 name = "icm-gitops"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "icm-core",
  "serde",
@@ -1652,7 +1653,7 @@ dependencies = [
 
 [[package]]
 name = "icm-repos"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "icm-core",
  "serde",
@@ -1663,7 +1664,7 @@ dependencies = [
 
 [[package]]
 name = "icm-sync"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "icm-core",
@@ -1674,7 +1675,7 @@ dependencies = [
 
 [[package]]
 name = "icm-timeline"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "icm-core",

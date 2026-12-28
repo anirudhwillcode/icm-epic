@@ -1,7 +1,7 @@
 # Builds ICM Epic from this source tree into an Arch package.
 #   cd packaging/arch && makepkg -si
 pkgname=icm-epic
-pkgver=0.3.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc="A calm desktop window over ICM epic workspaces (Tauri, Claude Code CLI)"
 arch=('x86_64' 'aarch64')
