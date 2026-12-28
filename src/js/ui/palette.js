@@ -6,7 +6,7 @@ import { av, SI, ST } from '../views/parts.js';
 /**
  * The palette items for a query. Pure: all data and actions come in `c`.
  * @param {string} q
- * @param {object} c {epics, epic, theme, go, act, newEpic, selectSession, applyTheme}
+ * @param {object} c {epics, epic, theme, canUpdate, go, act, newEpic, selectSession, applyTheme}
  */
 export function palList(q, c) {
   const e = c.epic, out = [];
@@ -20,6 +20,7 @@ export function palList(q, c) {
   out.push({ g: 'Actions', i: 'layers', t: 'Open repo arena', run: () => c.go({ view: 'arena' }) });
   out.push({ g: 'Actions', i: 'cloud', t: 'Sync now', run: () => c.act('sync') });
   out.push({ g: 'Actions', i: 'gear', t: 'Settings', run: () => c.act('settings') });
+  if (c.canUpdate) out.push({ g: 'Actions', i: 'pkg', t: 'Check for updates', run: () => c.act('update') });
   [['light', 'sun'], ['dark', 'moon'], ['system', 'monitor']].forEach(([t, i]) => out.push({ g: 'Theme', i, t: `${cap(t)} theme`, k: c.theme === t ? 'Current' : '', run: () => c.applyTheme(t) }));
   const s = q.trim().toLowerCase();
   return s ? out.filter(o => o.t.toLowerCase().includes(s)) : out;

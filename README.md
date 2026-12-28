@@ -125,6 +125,12 @@ Get the latest version from the [**Releases page**](https://github.com/anirudhwi
 > - **Windows:** on the SmartScreen dialog, select **More info**, then **Run anyway**.
 > - **Linux AppImage:** run `chmod +x ICM*.AppImage` first.
 
+### Updates
+
+ICM Epic checks GitHub for a new version a few seconds after it starts. When one is out, a popup shows. Click **Update**, and the app downloads the signed update, installs it and restarts. You can also run **Check for updates** from the `Ctrl+K` palette.
+
+The `.AppImage`, `.dmg` and Windows builds update themselves. The `.deb`, `.rpm` and Arch packages cannot, so for them the popup opens the Releases page.
+
 Linux gets the most tests. The macOS and Windows builds are new, so please [open an issue](https://github.com/anirudhwillcode/icm-epic/issues) if something does not work.
 
 ### Requirements
@@ -151,12 +157,13 @@ Linux gets the most tests. The macOS and Windows builds are new, so please [open
 - **Timeline.** Milestones, PRs, files and sessions on one vertical line. Claude can add a milestone with `/milestone`.
 - **Files.** Drop files into an epic. Make an upload a deliverable, with a purpose.
 - **Repo arena.** Add local git repos once, then link them to any epic.
-- **Calm view.** Short replies, with the steps and changed files folded under each reply.
+- **Calm view.** Short replies in plain English that stream as Claude writes, with the steps and changed files folded under each reply.
 - **Terminal view.** The real interactive `claude` in a terminal, for the same session.
 - **Many sessions.** Run many sessions in one epic, each with its own branch.
 - **Sync.** Optional: back up the whole workspace to a private GitHub repo with one click.
 - **Focus.** An open epic fills the window. A native notification shows when a session needs you.
 - **Light and dark.** Follows your system, or set it yourself.
+- **Updates.** A popup shows when a new version is out. One click installs it.
 
 ## How it uses Claude Code safely
 

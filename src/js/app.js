@@ -1,6 +1,7 @@
 // The app shell: bar, router, actions, shortcuts, live updates, drag and
 // drop, theme and the last epic. Views only render; this file calls the API.
 import { call, on, isTauri } from './api.js';
+import { checkForUpdate } from './ui/update.js';
 import { I } from './icons.js';
 import { $, esc, plural, MOD, today, evKey, debounce } from './util.js';
 import { S, data, local, setRepos, curSession, draft, setDraft, otherNeeds } from './store.js';
@@ -344,6 +345,7 @@ export async function act(a, arg, btn) {
     case 'addRepo': return addRepoDlg();
     case 'sync': return syncNow();
     case 'settings': closeMenu(); return settings();
+    case 'update': return checkForUpdate({ quiet: false });
     case 'setSync': return busyBtn(btn, syncNow);
     case 'setConnect': return busyBtn(btn, connectGithub);
     case 'addMs': return addMilestone();
@@ -563,6 +565,7 @@ function wire() {
     epics: data.epics,
     epic: S.view === 'epic' ? data.epic : null,
     theme,
+    canUpdate: isTauri(),
     go,
     act: (a, arg) => act(a, arg).catch(fail),
     newEpic: () => newEpic().catch(fail),
@@ -676,5 +679,12 @@ export async function start() {
   else if (link && data.epics.some(x => x.id === link.epic)) await go({ view: 'epic', ...link });
   else if (data.epics.some(x => x.id === last)) await go({ view: 'epic', epic: last, tab: 'overview' });
   else await go({ view: 'home' });
+  // Look for a new version a little after start, then every six hours.
+  if (isTauri() && !updateTimer) {
+    setTimeout(() => checkForUpdate(), 4000);
+    updateTimer = setInterval(() => checkForUpdate(), 6 * 60 * 60 * 1000);
+  }
 }
+
+let updateTimer = null;
 

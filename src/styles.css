@@ -406,3 +406,12 @@ dialog footer{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;bo
 .term.xt{background:var(--bg);color:var(--fg);border-color:var(--border)}
 .term.xt .xterm{height:100%}
 .term.xt .xterm-viewport{background:transparent!important}
+
+/* The update popup, bottom right. */
+.upd{position:fixed;right:18px;bottom:18px;z-index:60;display:flex;gap:12px;align-items:flex-start;width:340px;padding:14px;background:var(--raised);border:1px solid var(--border-2);border-radius:var(--r-lg);box-shadow:var(--shadow-lg,var(--shadow));animation:rise .2s ease-out}
+.upd .ut{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--sunken);border:1px solid var(--border);color:var(--accent)}
+.upd .ub{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.upd b{font-weight:600;font-size:var(--t-sm)}
+.upd small{color:var(--muted);font-size:var(--t-xs);line-height:1.5}
+.upd .ua{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}
+.upd .ua:empty{display:none}

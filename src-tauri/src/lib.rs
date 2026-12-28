@@ -13,6 +13,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let st = state::AppState::new(state::load_config(), events::tauri_sink(app.handle().clone()));
             st.restart_watcher();
@@ -22,6 +24,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             cmd::config::get_config,
             cmd::config::set_config,
+            cmd::config::open_releases,
             cmd::epics::list_epics,
             cmd::epics::get_epic,
             cmd::epics::create_epic,

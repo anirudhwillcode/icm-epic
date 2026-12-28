@@ -22,6 +22,7 @@ The `Crate function` column names the domain function that the thin wrapper call
 |---|---|---|---|---|
 | `get_config` | | `Config` | `AppState.config` | 0 |
 | `set_config` | `config: Config` | `Config` | `src-tauri/src/cmd/config.rs::save_config` + `Config::save` (restarts the watcher when `root` changes) | 0 |
+| `open_releases` | | `null` | opener: the GitHub Releases page, for an update that cannot install itself | 8 |
 | `list_epics` | | `EpicSummary[]` | `icm_core::epics::list_epics` + `agent.counts` | 1 |
 | `get_epic` | `id` | `Epic` | `icm_core::epics::get_epic` + `icm_files::list_files` + `icm_gitops::epic_repo_status` + `agent.list_sessions` | 1 |
 | `create_epic` | `name, end: string\|null, repos: string[]` | `Epic` | `icm_core::epics::create_epic` + `icm_timeline::render_main_html` | 1 |

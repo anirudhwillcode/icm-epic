@@ -1,11 +1,15 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window: core IPC and events, the file dialog and native notifications. Files, folders and URLs are opened from Rust, so the opener needs no frontend permission.",
-  "windows": ["main"],
+  "description": "The main window: core IPC and events, the file dialog, native notifications, and the updater with a restart after an update. Files, folders and URLs are opened from Rust, so the opener needs no frontend permission.",
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "dialog:allow-open",
-    "notification:default"
+    "notification:default",
+    "updater:default",
+    "process:allow-restart"
   ]
 }

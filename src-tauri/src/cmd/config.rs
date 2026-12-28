@@ -172,3 +172,15 @@ mod tests {
         );
     }
 }
+
+/// The page with the latest release, for an update that cannot install itself.
+pub const RELEASES_URL: &str = "https://github.com/anirudhwillcode/icm-epic/releases/latest";
+
+/// Opens the Releases page in the browser.
+#[tauri::command(async)]
+pub fn open_releases(app: tauri::AppHandle) -> CmdResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .open_url(RELEASES_URL, None::<&str>)
+        .map_err(|e| e.to_string())
+}

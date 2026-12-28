@@ -22,9 +22,9 @@ const isSession = x => typeof x.id === 'string' && typeof x.name === 'string' &&
 const isSync = x => typeof x.enabled === 'boolean' && ['dirty', 'ahead', 'behind'].every(k => Number.isInteger(x[k]));
 
 describe('API.md lists the contract', () => {
-  it('has all 41 commands and 4 events', () => {
-    expect(commands.length).toBe(41);
-    expect(new Set(commands).size).toBe(41);
+  it('has all 42 commands and 4 events', () => {
+    expect(commands.length).toBe(42);
+    expect(new Set(commands).size).toBe(42);
     expect(events).toEqual(['workspace://changed', 'agent://update', 'term://data', 'term://exit']);
   });
 

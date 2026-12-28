@@ -1,4 +1,4 @@
-// Mock: get_config, set_config. Same checks as src-tauri/src/cmd/config.rs.
+// Mock: get_config, set_config, open_releases. Same checks as src-tauri/src/cmd/config.rs.
 const THEMES = ['light', 'dark', 'system'];
 const TEXT = ['branchTemplate', 'prBase', 'claudeBin', 'gitBin', 'ghBin'];
 
@@ -6,6 +6,7 @@ export default function config(ctx) {
   return {
     handlers: {
       get_config: () => ctx.db.config,
+      open_releases: () => null,
       set_config: ({ config: c }) => {
         if (!c || typeof c !== 'object') throw 'invalid input: config';
         const n = { ...ctx.db.config, ...c, home: ctx.db.config.home };

@@ -88,3 +88,16 @@ describe('palette UI', () => {
     expect(document.getElementById('pal').open).toBe(false);
   });
 });
+
+describe('update entry', () => {
+  it('shows "Check for updates" only in the desktop app', async () => {
+    const { palList } = await import('../src/js/ui/palette.js');
+    const base = { epics: [], epic: null, theme: 'light', go() {}, act() {}, newEpic() {}, selectSession() {}, applyTheme() {} };
+    expect(palList('updates', base)).toHaveLength(0);
+    const act = vi.fn();
+    const [o] = palList('updates', { ...base, canUpdate: true, act });
+    expect(o.t).toBe('Check for updates');
+    o.run();
+    expect(act).toHaveBeenCalledWith('update');
+  });
+});
