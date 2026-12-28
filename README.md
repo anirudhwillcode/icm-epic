@@ -174,7 +174,7 @@ ICM Epic runs only the official `claude` CLI, with your own login. It has no API
 - The app never reads, copies or sends anything in `~/.claude`. Your login token stays where Claude Code keeps it.
 - A Calm turn runs `claude -p <text> --output-format stream-json --verbose --permission-mode <mode>` in the epic folder, with `--add-dir` for each session worktree. The mode is `acceptEdits` unless you pick **Ask first** (`default`) or **Plan mode** (`plan`) in the composer.
 - The app never approves a permission by itself. When your settings block a tool, the reply shows a card. **Allow once** runs the turn again with `--allowedTools` for only those rules. To always allow a tool, use the Terminal view, where Claude Code asks you. The Terminal view runs `claude --resume <id>` in a PTY.
-- Every run gets `--disallowedTools "Bash(git push:*)" "Bash(gh pr create:*)"`, and the system prompt tells Claude not to push. Claude can commit in its worktrees, but the app pushes only after you click **Approve**.
+- `git push` and `gh pr create` follow your own Claude Code settings, as in your terminal. If your settings allow them, Claude can push and open PRs by itself. If Claude does not push, the app asks you, and it pushes only after you click **Approve**.
 - The app checks each worktree before it runs git there, and it turns off repo hooks, `fsmonitor` and a custom `sshCommand` for its own git commands.
 - Session ids from disk must be UUIDs, so a changed file cannot add flags to the `claude` command.
 - `git`, `gh` and `claude` run with no shell. Each argument is a separate value, so no text from the UI can run as a command.

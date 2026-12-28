@@ -1,6 +1,7 @@
 //! icm-gitops: one git worktree for each session and repo, diff sizes,
-//! `git push` and `gh pr create`. Claude never pushes; the app does, after
-//! the user approves. Slices 4 and 6 fill these functions. See `docs/API.md`.
+//! `git push` and `gh pr create`. Claude can push when the user's own Claude
+//! Code settings allow it; else the app does, after the user approves.
+//! Slices 4 and 6 fill these functions. See `docs/API.md`.
 mod exec;
 mod git;
 
