@@ -176,6 +176,51 @@ mod tests {
 /// The page with the latest release, for an update that cannot install itself.
 pub const RELEASES_URL: &str = "https://github.com/anirudhwillcode/icm-epic/releases/latest";
 
+/// A web link from a Claude reply: http or https only, one line, 2048
+/// characters or less.
+pub fn web_url(url: &str) -> Result<&str, String> {
+    let u = url.trim();
+    let scheme = u.starts_with("https://") || u.starts_with("http://");
+    if !scheme || u.len() > 2048 || u.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(format!("invalid input: url {u}"));
+    }
+    Ok(u)
+}
+
+/// Opens a web source of a reply in the browser.
+#[tauri::command(async)]
+pub fn open_url(app: tauri::AppHandle, url: String) -> CmdResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let u = web_url(&url)?;
+    app.opener().open_url(u, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod url_tests {
+    use super::web_url;
+
+    #[test]
+    fn only_web_links_open() {
+        assert_eq!(
+            web_url(" https://v2.tauri.app/x?a=1 "),
+            Ok("https://v2.tauri.app/x?a=1")
+        );
+        assert!(web_url("http://localhost:1420").is_ok());
+        for bad in [
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "ssh://h",
+            "https://a b",
+            "https://a\nb",
+            "",
+            "HTTPS",
+        ] {
+            assert!(web_url(bad).is_err(), "{bad}");
+        }
+        assert!(web_url(&format!("https://{}", "a".repeat(2050))).is_err());
+    }
+}
+
 /// Opens the Releases page in the browser.
 #[tauri::command(async)]
 pub fn open_releases(app: tauri::AppHandle) -> CmdResult<()> {

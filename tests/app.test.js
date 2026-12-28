@@ -100,10 +100,11 @@ describe('epic tabs and actions', () => {
   });
 
   it('filters the timeline', async () => {
-    q('[data-act=tl][data-arg=ms]').click();
-    expect(qa('.ev')).toHaveLength(3);
+    expect(qa('.ev'), 'Milestones first').toHaveLength(3);
     q('[data-act=tl][data-arg=""]').click();
-    expect(qa('.ev')).toHaveLength(9);
+    expect(qa('.ev'), 'All, without agent sessions').toHaveLength(8);
+    q('[data-act=tl][data-arg=pr]').click();
+    expect(qa('.ev')).toHaveLength(2);
   });
 
   it('adds a note with Enter', async () => {
@@ -174,7 +175,7 @@ describe('agent flow', () => {
     await vi.waitFor(() => expect(q('.ask')).not.toBeNull());
     expect(q('.si[aria-selected=true]').dataset.s).toBe('needs');
     q('[data-act=ask][data-arg=ok]').click();
-    await vi.waitFor(() => expect(q('.note')?.textContent).toMatch(/^Pushed · PR #\d+ opened$/));
+    await vi.waitFor(() => expect(qa('.note').at(-1)?.textContent).toMatch(/^Pushed · PR #\d+ opened$/));
     expect(toasts()).toContain('1 PR opened');
   });
 
@@ -192,7 +193,7 @@ describe('agent flow', () => {
     q('#comp').requestSubmit();
     await vi.waitFor(() => expect(q('[data-act=stop]')).not.toBeNull());
     q('[data-act=stop]').click();
-    await vi.waitFor(() => expect(q('.ma:last-child')?.textContent).toBe('Stopped. Nothing was pushed.'));
+    await vi.waitFor(() => expect(qa('.ma .md').at(-1)?.textContent).toBe('Stopped. Nothing was pushed.'));
   });
 
   it('suggestions and context fill the draft', async () => {
@@ -296,9 +297,9 @@ describe('dialog flows and menus', () => {
     await p;
     const add = qa('#menu button').find(b => b.textContent === 'Add milestone');
     add.click();
-    $('mTitle').value = 'Bank parser';
-    $('mDate').value = '2027-01-05';
-    closeDlg('dMs', 'ok');
+    $('mT').value = 'Bank parser';
+    $('mD').value = '2027-01-05';
+    $('mAdd').requestSubmit();
     await vi.waitFor(() => expect(qa('.ev b').map(b => b.textContent)).toContain('Bank parser'));
     expect(q('.ev.fresh b')?.textContent).toBe('Bank parser');
   });
@@ -393,5 +394,103 @@ describe('streamed replies', () => {
       expect(x.state).toBe('busy');
       expect(x.run.text?.length).toBeGreaterThan(0);
     }, { timeout: 4000, interval: 20 });
+  });
+});
+
+describe('chat cards and composer', () => {
+  const type = v => { const t = $('msg'); t.value = v; t.dispatchEvent(new Event('input', { bubbles: true })); return t; };
+  let spy;
+  const curState = () => q('.si[aria-selected=true]')?.dataset.s;
+  const sent = () => spy.mock.calls.filter(c => c[0] === 'send_message').map(c => c[1]);
+  beforeEach(async () => {
+    localStorage.clear();
+    spy = vi.spyOn(mock, 'call');
+    await start();
+    await act('open', 'api-gateway');
+    await act('tab', 'agent');
+  });
+
+  it('shows the cards of a seeded reply, and Add to Tasks saves the open to-dos', async () => {
+    expect(q('.blk summary').textContent).toContain('To-dos');
+    expect(qa('.note')[0].textContent).toBe('Thought for 6s');
+    expect(q('.ag')).not.toBeNull();
+    await act('todoTasks', '1');
+    expect(toasts()).toContain('1 task added');
+    expect((await call('get_epic', { id: 'api-gateway' })).tasks.at(-1)).toEqual({ t: 'Write a load test for 429 replies' });
+  });
+
+  it('Shift+Tab and the pill cycle the permission mode; the model menu sets the model; sends carry both', async () => {
+    expect($('pmBtn').textContent).toBe('Accept edits');
+    key($('msg'), 'Tab', { shiftKey: true });
+    expect($('pmBtn').textContent).toBe('Plan mode');
+    await act('pmode');
+    expect($('pmBtn').textContent).toBe('Ask first');
+    expect(localStorage.getItem('icm.pm')).toBe('ask');
+    await act('model', undefined, q('[data-act=model]'));
+    qa('#menu button').find(b => b.textContent === 'Haiku').click();
+    expect(q('[data-act=model]').textContent).toBe('Haiku');
+    await act('ses', 's2');
+    type('Go');
+    q('#comp').requestSubmit();
+    await vi.waitFor(() => expect(sent().at(-1)).toMatchObject({ text: 'Go', mode: 'ask', model: 'haiku' }));
+  });
+
+  it('the / menu filters as you type, Tab completes, and /clear opens a new session', async () => {
+    await act('ses', 's2');
+    type('/co');
+    expect(qa('#slash code').map(c => c.textContent)).toEqual(['/compact']);
+    key($('msg'), 'Tab');
+    expect($('msg').value).toBe('/compact ');
+    type('hi');
+    expect($('slash').innerHTML).toBe('');
+    const n = data.epic.sessions.length;
+    type('/clear');
+    q('#comp').requestSubmit();
+    await vi.waitFor(() => expect(data.epic.sessions).toHaveLength(n + 1));
+    expect(q('.ch h2').textContent).toBe('New session');
+    expect(sent().some(c => c.text === '/clear'), '/clear never goes to the CLI').toBe(false);
+  });
+
+  it('plan mode gives a plan card; Approve sends with Accept edits', async () => {
+    localStorage.setItem('icm.pm', 'plan');
+    await act('ses', 's2');
+    type('Add the export');
+    q('#comp').requestSubmit();
+    await vi.waitFor(() => expect(q('[data-act=planOk]')).not.toBeNull(), { timeout: 3000 });
+    expect(q('.ask'), 'plan mode changes nothing, so there is no push').toBeNull();
+    q('[data-act=planOk]').click();
+    await vi.waitFor(() => expect(sent().at(-1)).toMatchObject({ text: 'Approved. Go ahead with the plan.', mode: 'edits' }));
+    expect(localStorage.getItem('icm.pm')).toBe('edits');
+  });
+
+  it('Allow once sends the blocked rules for one run; a question option is sent as the reply', async () => {
+    localStorage.setItem('icm.pm', 'ask');
+    await act('ses', 's2');
+    type('Which tests fail?');
+    q('#comp').requestSubmit();
+    await vi.waitFor(() => expect(q('[data-act=allow]')).not.toBeNull(), { timeout: 3000 });
+    expect(q('.blk.warn .code').textContent).toBe('Bash(npm test)');
+    q('[data-act=qPick][data-arg=dev]').click();
+    await vi.waitFor(() => expect(sent().at(-1)).toMatchObject({ text: 'dev', mode: 'ask' }));
+    await vi.waitFor(() => expect(curState()).not.toBe('busy'), { timeout: 3000 });
+    await vi.waitFor(() => q('[data-act=allow]').click());
+    await vi.waitFor(() => expect(sent().at(-1)).toMatchObject({ allow: ['Bash(npm test)'] }));
+  });
+
+  it('Copy, Run again, the scroll button and a web source', async () => {
+    const w = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: w }, configurable: true });
+    await act('copy', '1');
+    expect(w).toHaveBeenCalledWith(data.epic.sessions[0].msgs[1].t);
+    expect(toasts()).toContain('Copied');
+    await act('again', '1');
+    expect(sent().at(-1).text).toBe(data.epic.sessions[0].msgs[0].t);
+    await act('toBottom');
+    expect(q('#sbtn')).not.toBeNull();
+    await act('ses', 's3');
+    const b = q('[data-act=openUrl]');
+    expect(b.dataset.arg).toBe('https://spec.openapis.org/oas/v3.1.0');
+    await act('openUrl', b.dataset.arg);
+    expect(spy.mock.calls.at(-1)).toEqual(['open_url', { url: 'https://spec.openapis.org/oas/v3.1.0' }]);
   });
 });

@@ -23,6 +23,7 @@ The `Crate function` column names the domain function that the thin wrapper call
 | `get_config` | | `Config` | `AppState.config` | 0 |
 | `set_config` | `config: Config` | `Config` | `src-tauri/src/cmd/config.rs::save_config` + `Config::save` (restarts the watcher when `root` changes) | 0 |
 | `open_releases` | | `null` | opener: the GitHub Releases page, for an update that cannot install itself | 8 |
+| `open_url` | `url` | `null` | opener: a web source of a reply. Only `http` and `https`, one line, 2048 characters or less | 9 |
 | `list_epics` | | `EpicSummary[]` | `icm_core::epics::list_epics` + `agent.counts` | 1 |
 | `get_epic` | `id` | `Epic` | `icm_core::epics::get_epic` + `icm_files::list_files` + `icm_gitops::epic_repo_status` + `agent.list_sessions` | 1 |
 | `create_epic` | `name, end: string\|null, repos: string[]` | `Epic` | `icm_core::epics::create_epic` + `icm_timeline::render_main_html` | 1 |
@@ -32,6 +33,11 @@ The `Crate function` column names the domain function that the thin wrapper call
 | `complete_milestone` | `epic, title` | `Event` | `icm_timeline::complete_milestone` | 2 |
 | `add_note` | `epic, text` | `string[]` (all notes) | `icm_timeline::add_note` | 2 |
 | `remove_note` | `epic, index` | `string[]` (all notes) | `icm_timeline::remove_note` | 2 |
+| `delete_event` | `epic, index, event: Event` | `Event` (the deleted one) | `icm_timeline::delete_event` | 9 |
+| `restore_event` | `epic, index, event: Event` | `Event` | `icm_timeline::restore_event` (Undo after a delete) | 9 |
+| `add_task` | `epic, text` | `Task[]` (all tasks) | `icm_timeline::add_task` | 9 |
+| `set_task` | `epic, index, done: bool` | `Task[]` | `icm_timeline::set_task` | 9 |
+| `remove_task` | `epic, index` | `Task[]` | `icm_timeline::remove_task` | 9 |
 | `open_main_html` | `epic` | `string` (path) | `icm_timeline::render_main_html` + opener | 2 |
 | `upload_files` | `epic, paths: string[]` | `Upload[]` | `icm_files::upload_files` | 3 |
 | `make_deliverable` | `epic, name, purpose` | `FileEntry` | `icm_files::make_deliverable` | 3 |
@@ -51,7 +57,7 @@ The `Crate function` column names the domain function that the thin wrapper call
 | `create_session` | `epic` | `Session` | `agent.create_session` | 5 |
 | `rename_session` | `epic, session, name` | `Session` | `agent.rename_session` | 5 |
 | `delete_session` | `epic, session` | `null` | `agent.delete_session` | 5 |
-| `send_message` | `epic, session, text` | `Session` | `agent.send_message` | 5 |
+| `send_message` | `epic, session, text, model?, mode?, allow?` | `Session` | `agent.send_with` | 5, 9 |
 | `stop_session` | `epic, session` | `Session` | `agent.stop_session` | 5 |
 | `set_session_mode` | `epic, session, mode: "calm"\|"term"` | `Session` | `agent.set_session_mode` | 5 |
 | `answer_ask` | `epic, session, approve: bool` | `Session` | `agent.answer_ask` | 6 |
@@ -66,7 +72,7 @@ The `Crate function` column names the domain function that the thin wrapper call
 ### Command notes
 
 - `create_epic` makes `epics/<slug>/` with `AGENTS.md`, `CLAUDE.md` (`@AGENTS.md`), `epic.yaml`, `history.jsonl`, `notes.md`, `deliverables/`, `deliverables.yaml`, `uploads/`, `.icm/sessions.json` (`[]`), and the Claude Code commands `.claude/commands/milestone.md` and `.claude/commands/deliverable.md`. `main.html` is added when `icm_timeline::render_main_html` works. The folder is built under a hidden name and renamed into place. The slug is lowercase `[a-z0-9]` parts joined by `-` (at most 60 characters, `epic` when empty), so it cannot leave `epics/`; when it is taken, `-2`, `-3`, ... is added until it is free. The name is trimmed (inner whitespace becomes one space, at most 200 characters). `history.jsonl` starts with `{d: start, k: "ms", t: "Epic started", s: "Started"}` and a planned `{d: end, k: "ms", t: "Target date", s: "Planned", plan: true}`; `epic.yaml` lists the same two milestones. `end: null` means 45 days from today; a bad date or an end before the start fails with `invalid input`. Repo ids are checked with `valid_id` and repeats are dropped.
-- `add_milestone` trims the title (inner whitespace becomes one space, 1 to 200 characters), checks `date` is a real `YYYY-MM-DD`, appends `{d,k:"ms",t,s:"Planned"|"Done",plan?}` to `history.jsonl` and the same milestone to `epic.yaml` (sorted by date), then renders `main.html`. A bad title or date fails with `invalid input`. `complete_milestone` finds the first planned milestone with this title and makes it `{d: today, s: "Done"}` in both files; none found fails with `not found: planned milestone <title>`. It rewrites `history.jsonl`, so lines that do not parse are dropped. `add_note` joins inner whitespace and appends a `- ` line to `notes.md`; `remove_note` removes by 0 based index (`invalid input` when out of range). Both return all notes and keep other lines of `notes.md`.
+- `add_milestone` trims the title (inner whitespace becomes one space, 1 to 200 characters), checks `date` is a real `YYYY-MM-DD`, appends `{d,k:"ms",t,s:"Planned"|"Done",plan?}` to `history.jsonl` and the same milestone to `epic.yaml` (sorted by date), then renders `main.html`. A bad title or date fails with `invalid input`. `complete_milestone` finds the first planned milestone with this title and makes it `{d: today, s: "Done"}` in both files; none found fails with `not found: planned milestone <title>`. It rewrites `history.jsonl`, so lines that do not parse are dropped. `delete_event` deletes `events[index]` when it equals `event`, else the first equal event (`not found: event <t>` when none); a milestone also leaves `epic.yaml`. `restore_event` puts an event back at `index` and keeps the list in date order, so it keeps its place among the events of its date. Tasks are `- [ ] text` and `- [x] text` lines in `tasks.md`: `add_task` cleans the text like a title, `set_task` checks or unchecks one, and `remove_task` removes one (`invalid input: task <i>` when out of range). Other lines of `tasks.md` stay. `add_note` joins inner whitespace and appends a `- ` line to `notes.md`; `remove_note` removes by 0 based index (`invalid input` when out of range). Both return all notes and keep other lines of `notes.md`.
 - `main.html` (minijinja template embedded in `icm-timeline`) is one offline file with light/dark tokens: header, progress, milestones, the vertical timeline with Start, Today and Target, and notes. All text is HTML escaped. It is rewritten after every change to `epic.yaml`, `history.jsonl` or `notes.md` made through `icm-timeline`; a render error never undoes the change. `open_main_html` renders again, opens the file and returns its path.
 - `list_epics` sorts active, then paused, then done; newest start first. A folder without a readable `epic.yaml` is skipped. `next` is the first planned `ms` event by date. Session counts come from `.icm/sessions.json` until the agent runtime gives them.
 - `get_epic` reads every file again (no cache), so edits from Claude or a terminal show at once. Bad lines in `history.jsonl` are skipped. `prs` comes from `icm_gitops::epic_repo_status`: one entry for every linked repo (`s: "none"` when there is no PR). A part that fails (files, repo status, sessions) stays empty and does not fail the call.
@@ -77,6 +83,7 @@ The `Crate function` column names the domain function that the thin wrapper call
 - `add_repo` takes the real absolute path. It runs `git rev-parse --show-toplevel` and stores the canonical top-level folder, so a subfolder resolves to the repo root. It fails with `invalid input: not a git repo`, `invalid input: not a folder: <path>`, `invalid input: bad repo folder name`, or `already exists: <id>` (same id, or the same path under another id). The id is the folder name. An empty role becomes `Repo`. `<home>/repos.json` holds only `{id, path, role}`; `st` is computed on each `list_repos` from `git status --porcelain`. `remove_repo` leaves the folder on disk and does not unlink the repo from epics.
 - `link_repos` checks every id against the arena before it writes (`not found: repo <id>`), skips repos that are already linked, and adds a `ms` event: `Repo linked` or `N repos linked`, with `s` the ids joined by `, `. Linking only repos that are already linked changes nothing and adds no event.
 - `epic_repo_status` and `push_session` (`icm-gitops`): worktrees are `<home>/worktrees/<epic>/<session>/<repo>`, made with `git worktree add --no-track -b <branch>` from `prBase` (a local branch first, then `origin/<prBase>`, else the default branch). `push_session` skips a branch with no commits beyond its base, pushes with `git push -u origin <branch>` only when needed, reuses an open PR and opens a new one when the old one is merged or closed. A missing `gh` gives `s: "none"` with the branch still pushed. When one repo fails, the others still finish and then the first error is returned; a second call is idempotent. `push_session` appends the single `pr` event (`PR #41 + PR #42 opened`, `s: "<session name> → <prBase>"`) only for PRs it just opened. `open_branch_on_github` accepts only an https GitHub URL.
+- `send_message` takes the composer options. `model` is `opus`, `sonnet` or `haiku` (none: the CLI default). `mode` is `ask`, `edits` (the default) or `plan`, for `--permission-mode default`, `acceptEdits` or `plan`. `allow` is a list of `--allowedTools` rules that the user allowed on a `denied` card, for this run only. A bad value is `invalid input`.
 - `send_message` on a busy session sets `queue` and returns. A pending `ask` gets `done: "no"`. The first message renames a session that is still called `New session` to the first 3 words of the text.
 - `stop_session` sets `state: "idle"`, clears `run` and `queue` and adds `{w:"a", t:"Stopped. Nothing was pushed.", steps:[], files:[], time:""}`.
 - At the end of a run the core adds the `a` message, then an `ask` message when there are commits to push, and sets `state` to `needs` (ask) or `done`. It adds a `ses` event (`t`: session name, `s: "Agent session"`).
@@ -143,10 +150,13 @@ type PrInfo = {
   branch?: string; url?: string;
 };
 
+type Task = { t: string; done?: true };
+
 type Epic = {
   id: string; name: string; status: EpicStatus; start: string; end: string;
   repos: string[];
   notes: string[];         // notes.md, one per "- " line
+  tasks: Task[];           // tasks.md, one per "- [ ]" or "- [x]" line
   events: Event[];         // sorted by d
   files: FileEntry[];      // deliverables, newest first
   uploads: Upload[];       // newest first
@@ -166,9 +176,24 @@ type Step = [icon: string, text: string];          // icon is an I() name: eye, 
 type FileChange = [path: string, added: number, deleted: number];
 type AskPr = [repo: string, prNumber: number | null, added: number, deleted: number];
 
+type Todo = { t: string; s: "pending" | "in_progress" | "completed" };
+type SubAgent = { id: string; t: string; kind: string; s: "running" | "completed" | "failed" };
+// Cards come from the stream-json lines of the official CLI.
+type Card =
+  | { k: "think"; ms: number }              // thinking time; the CLI does not give the text
+  | { k: "todos"; items: Todo[] }           // the last TodoWrite list
+  | { k: "agents"; items: SubAgent[] }      // Agent / Task tool calls
+  | { k: "plan"; t: string }                // ExitPlanMode, Markdown
+  | { k: "ask"; q: string; opts: string[] } // AskUserQuestion; the UI sends an option as the next message
+  | { k: "web"; items: string[] }           // WebSearch queries and WebFetch URLs
+  | { k: "bg"; t: string }                  // a Bash command with run_in_background
+  | { k: "denied"; tools: string[] }        // permission_denials as --allowedTools rules
+  | { k: "compact" }                        // compact_boundary
+  | { k: "limit"; at: number };             // usage limit; reset time in Unix seconds, or 0
+
 type Message =
   | { w: "u"; t: string }
-  | { w: "a"; t: string; steps: Step[]; files: FileChange[]; time: string }   // t is Markdown; time "1m 48s"
+  | { w: "a"; t: string; steps: Step[]; files: FileChange[]; time: string; cards?: Card[] }   // t is Markdown; time "1m 48s"
   | { w: "ask"; t: string; prs: AskPr[]; done?: "ok" | "no" };
 
 type Session = {
@@ -176,9 +201,10 @@ type Session = {
   state: "idle" | "busy" | "needs" | "done";
   mode: "calm" | "term";
   msgs: Message[];
-  run?: { steps: Step[]; n?: number; text?: string };  // live steps of a busy session; n = planned step count; text = the reply so far (Markdown)
+  run?: { steps: Step[]; n?: number; text?: string; think?: true; cards?: Card[] };  // live steps of a busy session; n = planned step count; text = the reply so far (Markdown); think while Claude thinks; cards = live todos and agents
   queue?: string;                       // follow-up that runs after this run
   claudeId?: string;                    // claude CLI session id for --resume
+  ctx?: { used: number; max: number };  // context tokens after the last run
 };
 
 type PushResult = { repo: string; branch: string; s: PrInfo["s"]; n?: number; url?: string };

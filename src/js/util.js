@@ -31,7 +31,8 @@ export function prog(e, now = today()) {
 }
 
 export const needsOf = sessions => (sessions || []).filter(x => x.state === 'needs').length;
-export const nextMs = e => (e.events || []).find(x => x.plan && x.k === 'ms');
+/** The first milestone on or after today. */
+export const nextMs = (e, d = today()) => (e.events || []).find(x => x.k === 'ms' && x.d >= d);
 /** A stable key for a timeline event. */
 export const evKey = x => `${x.d}|${x.k}|${x.t}`;
 

@@ -38,7 +38,7 @@ export default function epics(ctx) {
         let id = base;
         for (let n = 2; db.epics.some(e => e.id === id); n++) id = `${base}-${n}`;
         const e = {
-          id, name: nm, status: 'active', start, end: stop, repos: rs, notes: [], prs: {},
+          id, name: nm, status: 'active', start, end: stop, repos: rs, notes: [], tasks: [], prs: {},
           events: [
             { d: start, k: 'ms', t: 'Epic started', s: 'Started' },
             { d: stop, k: 'ms', t: 'Target date', s: 'Planned', plan: true },

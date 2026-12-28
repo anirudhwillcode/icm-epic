@@ -5,7 +5,7 @@
 //! live in `icm_core::epics`; the functions here that share a name delegate
 //! to it. Every change re-renders `main.html` (best effort: a render error
 //! never undoes a change that was already saved). See `docs/API.md`.
-use icm_core::{valid_id, workspace as ws, Ctx, Epic, EpicStatus, EpicSummary, Error, Event, EventKind, Result};
+use icm_core::{valid_id, workspace as ws, Ctx, Epic, EpicStatus, EpicSummary, Error, Event, EventKind, Result, Task};
 use std::path::{Path, PathBuf};
 
 mod render;
@@ -144,6 +144,87 @@ pub fn add_event(ctx: &Ctx, epic: &str, ev: &Event) -> Result<()> {
     ws::append_history(&dir, ev)?;
     refresh(ctx, epic);
     Ok(())
+}
+
+/// Deletes one event. `index` is its place in `Epic.events`; when the file
+/// changed since, the first event equal to `ev` is deleted. A milestone also
+/// leaves `epic.yaml`. Returns the deleted event.
+pub fn delete_event(ctx: &Ctx, epic: &str, index: usize, ev: &Event) -> Result<Event> {
+    let dir = icm_core::epics::epic_folder(ctx, epic)?;
+    let mut hist = ws::read_history(&dir)?;
+    let i = if hist.get(index) == Some(ev) {
+        index
+    } else {
+        hist.iter()
+            .position(|x| x == ev)
+            .ok_or_else(|| Error::NotFound(format!("event {}", ev.t)))?
+    };
+    let gone = hist.remove(i);
+    ws::write_history(&dir, &hist)?;
+    if gone.k == EventKind::Ms {
+        let mut y = ws::read_epic_yaml(&dir)?;
+        if let Some(j) = y.milestones.iter().position(|m| m.t == gone.t && m.d == gone.d) {
+            y.milestones.remove(j);
+            ws::write_epic_yaml(&dir, &y)?;
+        }
+    }
+    refresh(ctx, epic);
+    Ok(gone)
+}
+
+/// Puts a deleted event back at `index` (for Undo). The list stays in date
+/// order, so the event keeps its place among the events of its date.
+pub fn restore_event(ctx: &Ctx, epic: &str, index: usize, ev: &Event) -> Result<Event> {
+    let dir = icm_core::epics::epic_folder(ctx, epic)?;
+    check_date(&ev.d)?;
+    let t = clean("title", &ev.t, TITLE_MAX)?;
+    let ev = Event { t, ..ev.clone() };
+    let mut hist = ws::read_history(&dir)?;
+    hist.insert(index.min(hist.len()), ev.clone());
+    hist.sort_by(|a, b| a.d.cmp(&b.d));
+    ws::write_history(&dir, &hist)?;
+    if ev.k == EventKind::Ms {
+        let mut y = ws::read_epic_yaml(&dir)?;
+        y.milestones.push(ws::Milestone::from(&ev));
+        y.milestones.sort_by(|a, b| a.d.cmp(&b.d));
+        ws::write_epic_yaml(&dir, &y)?;
+    }
+    refresh(ctx, epic);
+    Ok(ev)
+}
+
+/// Adds an open task to `tasks.md`. Returns all tasks.
+pub fn add_task(ctx: &Ctx, epic: &str, text: &str) -> Result<Vec<Task>> {
+    let dir = icm_core::epics::epic_folder(ctx, epic)?;
+    let t = clean("task", text, TITLE_MAX)?;
+    let mut tasks = ws::read_tasks(&dir)?;
+    tasks.push(Task { t, done: false });
+    ws::write_tasks(&dir, &tasks)?;
+    Ok(tasks)
+}
+
+/// Checks or unchecks task number `index` (0 based). Returns all tasks.
+pub fn set_task(ctx: &Ctx, epic: &str, index: usize, done: bool) -> Result<Vec<Task>> {
+    let dir = icm_core::epics::epic_folder(ctx, epic)?;
+    let mut tasks = ws::read_tasks(&dir)?;
+    let t = tasks
+        .get_mut(index)
+        .ok_or_else(|| Error::Invalid(format!("task {index}")))?;
+    t.done = done;
+    ws::write_tasks(&dir, &tasks)?;
+    Ok(tasks)
+}
+
+/// Removes task number `index` (0 based). Returns all tasks.
+pub fn remove_task(ctx: &Ctx, epic: &str, index: usize) -> Result<Vec<Task>> {
+    let dir = icm_core::epics::epic_folder(ctx, epic)?;
+    let mut tasks = ws::read_tasks(&dir)?;
+    if index >= tasks.len() {
+        return Err(Error::Invalid(format!("task {index}")));
+    }
+    tasks.remove(index);
+    ws::write_tasks(&dir, &tasks)?;
+    Ok(tasks)
 }
 
 /// Appends a `- ` line to `notes.md`. Returns all notes.

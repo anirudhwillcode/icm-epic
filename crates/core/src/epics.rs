@@ -35,6 +35,7 @@ The ICM Epic app shows these files; you and the user change them.
 | `epic.yaml` | Name, status, start, end, linked repos, milestones. | You, for milestones. |
 | `history.jsonl` | The timeline. One JSON event per line. | You append; never rewrite old lines. |
 | `notes.md` | Short facts and decisions. One note per `- ` line. | You and the user. |
+| `tasks.md` | The to-do list of the epic. One `- [ ] task` line each; `- [x]` is done. | You and the user. |
 | `uploads/` | Inputs the user dropped in the app. | Read only. Do not edit or delete. |
 | `deliverables/` | Finished outputs of the epic. | You add files here. |
 | `deliverables.yaml` | One line per deliverable: `<file name>: <purpose>`. | You. |
@@ -87,6 +88,8 @@ Do both steps. The app reads the timeline from `history.jsonl`.
 Then append a new `ms` line with today's date and `"s":"Done"` to `history.jsonl`.
 
 **Add a note:** append one line `- <note>` to `notes.md`. One fact per note, one line.
+
+**Add a task:** append one line `- [ ] <task>` to `tasks.md`. To mark it done, change `[ ]` to `[x]`. Do not add a date.
 
 **Use an input:** read it from `uploads/`. Never edit, move or delete files in `uploads/`.
 
@@ -299,6 +302,7 @@ pub fn get_epic(ctx: &Ctx, id: &str) -> Result<Epic> {
         end: y.end,
         repos: y.repos,
         notes: ws::read_notes(&dir)?,
+        tasks: ws::read_tasks(&dir)?,
         events: ws::read_history(&dir)?,
         files: f.files,
         uploads: f.uploads,
@@ -309,9 +313,11 @@ pub fn get_epic(ctx: &Ctx, id: &str) -> Result<Epic> {
 
 fn summary(id: &str, dir: &Path) -> Result<EpicSummary> {
     let y = read_yaml(id, dir)?;
+    // The next milestone is the first one on or after today.
+    let today = ws::today();
     let next = ws::read_history(dir)?
         .into_iter()
-        .find(|e| e.plan && e.k == EventKind::Ms)
+        .find(|e| e.k == EventKind::Ms && e.d >= today)
         .map(|e| NextMilestone { t: e.t, d: e.d });
     let c = ws::session_counts(&ws::read_sessions(dir).unwrap_or_default());
     Ok(EpicSummary {

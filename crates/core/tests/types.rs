@@ -47,11 +47,29 @@ fn messages_use_the_w_tag() {
         steps: vec![("eye".into(), "Read AGENTS.md".into())],
         files: vec![("a.ts".into(), 3, 1)],
         time: "1m 02s".into(),
+        cards: vec![],
     };
     assert_eq!(
         serde_json::to_value(&a).unwrap(),
         json!({"w":"a","t":"Done","steps":[["eye","Read AGENTS.md"]],"files":[["a.ts",3,1]],"time":"1m 02s"})
     );
+    let c: Message = serde_json::from_value(
+        json!({"w":"a","t":"Done","cards":[{"k":"think","ms":1200},{"k":"denied","tools":["WebFetch"]}]}),
+    )
+    .unwrap();
+    let Message::Assistant { cards, steps, .. } = c else {
+        panic!()
+    };
+    assert_eq!(
+        cards,
+        vec![
+            Card::Think { ms: 1200 },
+            Card::Denied {
+                tools: vec!["WebFetch".into()]
+            }
+        ]
+    );
+    assert!(steps.is_empty(), "old and new messages load");
     let ask = Message::Ask {
         t: "Push?".into(),
         prs: vec![("repo".into(), None, 5, 0)],
@@ -83,6 +101,7 @@ fn session_shape() {
         run: None,
         queue: None,
         claude_id: None,
+        ctx: None,
     };
     assert_eq!(
         serde_json::to_value(&s).unwrap(),
@@ -116,6 +135,7 @@ fn epic_shape_matches_mockup_fields() {
         end: "2027-01-30".into(),
         repos: vec!["admin-web".into()],
         notes: vec!["n1".into()],
+        tasks: vec![],
         events: vec![],
         files: vec![FileEntry {
             n: "a.pdf".into(),

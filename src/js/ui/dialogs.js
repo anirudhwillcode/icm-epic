@@ -54,19 +54,6 @@ export function repoDlg(browse) {
   }, $('rPath'));
 }
 
-/** Add milestone: {title, date, planned}. */
-export function milestoneDlg(today) {
-  $('fMs').innerHTML = `${head('Add milestone')}<div class="dbody">
-    <label data-field>Title<input id="mTitle" required autocomplete="off" placeholder="e.g. UAT sign-off"></label>
-    <label data-field>Date<input id="mDate" type="date" required value="${esc(today)}"></label>
-    <label class="row" style="font-size:var(--t-sm)"><input id="mPlan" type="checkbox" checked>Planned, not done yet</label></div>
-    <footer><button value="cancel" formnovalidate>Cancel</button><button data-variant="primary" value="ok">Add milestone</button></footer>`;
-  return show($('dMs'), () => {
-    const title = $('mTitle').value.trim(), date = $('mDate').value;
-    return title && date ? { title, date, planned: $('mPlan').checked } : null;
-  }, $('mTitle'));
-}
-
 /** Settings: {root, branchTemplate, prBase, claudeBin}. `browse` (Tauri only)
  * picks the root folder. The sync buttons inside stay in the dialog. */
 export function settingsDlg(config, sync, browse) {

@@ -25,6 +25,7 @@ fn session(id: &str, state: SessionState) -> Session {
         run: None,
         queue: None,
         claude_id: None,
+        ctx: None,
     }
 }
 

@@ -64,6 +64,7 @@ mod tests {
             run: None,
             queue: None,
             claude_id: None,
+            ctx: None,
         }
     }
 

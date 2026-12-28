@@ -33,7 +33,7 @@ The goal of the project is to make agentic engineering simple. It follows one ru
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/agent-dark.png">
-    <img alt="The Agent page: sessions on the left, a short reply and an approval card on the right" src="docs/images/agent-light.png" width="100%">
+    <img alt="The Agent page: sessions on the left, a reply with to-do and subagent cards, and an approval card on the right" src="docs/images/agent-light.png" width="100%">
   </picture>
 </p>
 
@@ -49,7 +49,7 @@ ICM Epic keeps only those three things:
 | A new agent framework | The official `claude` CLI. All Claude Code commands and skills work. |
 | An API key | Your own Claude Code login. The app never touches your token. |
 | An agent that pushes by itself | One approval card. The app pushes only when you click **Approve**. |
-| A busy screen | A calm window: short replies, folded steps, one epic at a time. |
+| A busy screen | A calm window: short replies, one card for each Claude Code feature, one epic at a time. |
 
 If you delete the app, your epics still work. Open an epic folder in a terminal, run `claude`, and continue.
 
@@ -79,9 +79,9 @@ ICM means **Interpretable Context Methodology**. In ICM, the folder structure is
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
-        <img alt="Overview: progress, milestones, timeline and notes" src="docs/images/overview-light.png">
+        <img alt="Overview: progress, the milestone timeline, tasks and notes" src="docs/images/overview-light.png">
       </picture>
-      <p align="center"><b>Overview</b>: the timeline of milestones, PRs, files and sessions</p>
+      <p align="center"><b>Overview</b>: the milestone timeline, tasks and notes</p>
     </td>
     <td width="50%">
       <picture>
@@ -154,10 +154,12 @@ Linux gets the most tests. The macOS and Windows builds are new, so please [open
 ## Features
 
 - **Epics as folders.** **New epic** makes the full folder: `AGENTS.md`, `CLAUDE.md`, `epic.yaml`, `history.jsonl`, `notes.md`, `main.html`, `deliverables/`, `uploads/` and the `/milestone` and `/deliverable` slash commands.
-- **Timeline.** Milestones, PRs, files and sessions on one vertical line. Claude can add a milestone with `/milestone`.
+- **Timeline.** Dated milestones on one line, with Today in its place by date. **Add milestone** puts a new leaf on today's date, or on the date you choose. Delete a leaf, with **Undo**. The **All** filter adds PRs, files and manual work. Claude can add a milestone with `/milestone`.
+- **Tasks.** A to-do list for each epic, with no dates. Check a task off, and it folds into "N done". Tasks live in `tasks.md`.
 - **Files.** Drop files into an epic. Make an upload a deliverable, with a purpose.
 - **Repo arena.** Add local git repos once, then link them to any epic.
-- **Calm view.** Short replies in plain English that stream as Claude writes, with the steps and changed files folded under each reply.
+- **Calm view.** Short replies in plain English that stream as Claude writes, with a "Thinking" blink before the text. Each Claude Code feature has its own card: thinking time, to-dos (with **Add to Tasks**), parallel subagents, plan mode (**Approve plan**), questions with options, web sources, background tasks, blocked tools (**Allow once**), compaction and the usage limit.
+- **Composer.** Attach files, add `@` context, pick the permission mode (Shift+Tab: ask first, accept edits, plan) and the model, and see how full the context is. Type `/` for commands.
 - **Terminal view.** The real interactive `claude` in a terminal, for the same session.
 - **Many sessions.** Run many sessions in one epic, each with its own branch.
 - **Sync.** Optional: back up the whole workspace to a private GitHub repo with one click.
@@ -170,7 +172,8 @@ Linux gets the most tests. The macOS and Windows builds are new, so please [open
 ICM Epic runs only the official `claude` CLI, with your own login. It has no API key, and it does not use one.
 
 - The app never reads, copies or sends anything in `~/.claude`. Your login token stays where Claude Code keeps it.
-- A Calm turn runs `claude -p <text> --output-format stream-json --verbose --permission-mode acceptEdits` in the epic folder, with `--add-dir` for each session worktree. The Terminal view runs `claude --resume <id>` in a PTY.
+- A Calm turn runs `claude -p <text> --output-format stream-json --verbose --permission-mode <mode>` in the epic folder, with `--add-dir` for each session worktree. The mode is `acceptEdits` unless you pick **Ask first** (`default`) or **Plan mode** (`plan`) in the composer.
+- The app never approves a permission by itself. When your settings block a tool, the reply shows a card. **Allow once** runs the turn again with `--allowedTools` for only those rules. To always allow a tool, use the Terminal view, where Claude Code asks you. The Terminal view runs `claude --resume <id>` in a PTY.
 - Every run gets `--disallowedTools "Bash(git push:*)" "Bash(gh pr create:*)"`, and the system prompt tells Claude not to push. Claude can commit in its worktrees, but the app pushes only after you click **Approve**.
 - The app checks each worktree before it runs git there, and it turns off repo hooks, `fsmonitor` and a custom `sshCommand` for its own git commands.
 - Session ids from disk must be UUIDs, so a changed file cannot add flags to the `claude` command.
@@ -188,6 +191,7 @@ ICM Epic runs only the official `claude` CLI, with your own login. It has no API
     epic.yaml                  name, status, start, end, repos, milestones
     history.jsonl              one event per line: {d, k, t, s, plan?}
     notes.md                   one note per "- " line
+    tasks.md                   one task per "- [ ] " line, "- [x] " when done
     main.html                  a page made from epic.yaml, history.jsonl and notes.md
     deliverables/              finished files
     deliverables.yaml          name -> purpose

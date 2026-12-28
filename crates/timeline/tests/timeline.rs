@@ -371,3 +371,144 @@ fn delegates_to_icm_core_epics() {
     let e = icm_timeline::set_epic_status(&ctx, &id, icm_core::EpicStatus::Paused).unwrap();
     assert_eq!(e.status, icm_core::EpicStatus::Paused);
 }
+
+/* ---------- delete_event, restore_event ---------- */
+
+#[test]
+fn delete_a_milestone_removes_it_from_history_and_yaml() {
+    let (_t, ctx, id) = setup();
+    let a = icm_timeline::add_milestone(&ctx, &id, "Bank parser", "2027-01-05", true).unwrap();
+    let b = icm_timeline::add_milestone(&ctx, &id, "Go live", "2027-01-30", true).unwrap();
+    let all = icm_timeline::get_epic(&ctx, &id).unwrap().events;
+    let i = all.iter().position(|x| *x == a).unwrap();
+    let gone = icm_timeline::delete_event(&ctx, &id, i, &a).unwrap();
+    assert_eq!(gone, a);
+    let left = icm_timeline::get_epic(&ctx, &id).unwrap().events;
+    assert!(!left.contains(&a) && left.contains(&b));
+    let y = ws::read_epic_yaml(&dir(&ctx, &id)).unwrap();
+    assert!(!y.milestones.iter().any(|m| m.t == "Bank parser"));
+    assert!(y.milestones.iter().any(|m| m.t == "Go live"));
+}
+
+#[test]
+fn delete_finds_the_event_when_the_index_is_old() {
+    let (_t, ctx, id) = setup();
+    let a = icm_timeline::add_milestone(&ctx, &id, "Bank parser", "2027-01-05", true).unwrap();
+    icm_timeline::delete_event(&ctx, &id, 0, &a).unwrap();
+    assert!(!icm_timeline::get_epic(&ctx, &id).unwrap().events.contains(&a));
+}
+
+#[test]
+fn delete_an_unknown_event_is_not_found_and_changes_nothing() {
+    let (_t, ctx, id) = setup();
+    let before = icm_timeline::get_epic(&ctx, &id).unwrap().events;
+    let ghost = ev("2027-01-01", EventKind::Ms, "Ghost", "", false);
+    assert!(matches!(
+        icm_timeline::delete_event(&ctx, &id, 0, &ghost),
+        Err(Error::NotFound(_))
+    ));
+    assert_eq!(icm_timeline::get_epic(&ctx, &id).unwrap().events, before);
+}
+
+#[test]
+fn delete_a_pr_event_keeps_the_yaml_milestones() {
+    let (_t, ctx, id) = setup();
+    let pr = ev("2026-12-05", EventKind::Pr, "PR #9 opened", "repo → dev", false);
+    icm_timeline::add_event(&ctx, &id, &pr).unwrap();
+    let n = ws::read_epic_yaml(&dir(&ctx, &id)).unwrap().milestones.len();
+    let i = icm_timeline::get_epic(&ctx, &id)
+        .unwrap()
+        .events
+        .iter()
+        .position(|x| *x == pr)
+        .unwrap();
+    icm_timeline::delete_event(&ctx, &id, i, &pr).unwrap();
+    assert_eq!(ws::read_epic_yaml(&dir(&ctx, &id)).unwrap().milestones.len(), n);
+}
+
+#[test]
+fn restore_puts_the_event_back_in_its_old_place() {
+    let (_t, ctx, id) = setup();
+    let a = icm_timeline::add_milestone(&ctx, &id, "First today", "2027-01-05", true).unwrap();
+    let b = icm_timeline::add_milestone(&ctx, &id, "Second today", "2027-01-05", true).unwrap();
+    let all = icm_timeline::get_epic(&ctx, &id).unwrap().events;
+    let i = all.iter().position(|x| *x == a).unwrap();
+    icm_timeline::delete_event(&ctx, &id, i, &a).unwrap();
+    icm_timeline::restore_event(&ctx, &id, i, &a).unwrap();
+    let back = icm_timeline::get_epic(&ctx, &id).unwrap().events;
+    assert_eq!(back, all, "same order as before");
+    assert!(back.iter().position(|x| *x == a) < back.iter().position(|x| *x == b));
+    let y = ws::read_epic_yaml(&dir(&ctx, &id)).unwrap();
+    assert!(y.milestones.iter().any(|m| m.t == "First today"));
+}
+
+#[test]
+fn restore_checks_the_date() {
+    let (_t, ctx, id) = setup();
+    let bad = ev("2027-02-30", EventKind::Ms, "Bad", "", false);
+    assert!(matches!(
+        icm_timeline::restore_event(&ctx, &id, 0, &bad),
+        Err(Error::Invalid(_))
+    ));
+}
+
+/* ---------- tasks ---------- */
+
+#[test]
+fn tasks_add_check_and_remove() {
+    let (_t, ctx, id) = setup();
+    assert!(icm_timeline::get_epic(&ctx, &id).unwrap().tasks.is_empty());
+    icm_timeline::add_task(&ctx, &id, "  Ask for   the keys ").unwrap();
+    let t = icm_timeline::add_task(&ctx, &id, "Book the room").unwrap();
+    assert_eq!(
+        t.iter().map(|x| x.t.as_str()).collect::<Vec<_>>(),
+        ["Ask for the keys", "Book the room"]
+    );
+    let t = icm_timeline::set_task(&ctx, &id, 0, true).unwrap();
+    assert!(t[0].done && !t[1].done);
+    let raw = fs::read_to_string(dir(&ctx, &id).join("tasks.md")).unwrap();
+    assert!(
+        raw.contains("- [x] Ask for the keys") && raw.contains("- [ ] Book the room"),
+        "{raw}"
+    );
+    let t = icm_timeline::remove_task(&ctx, &id, 1).unwrap();
+    assert_eq!(t.len(), 1);
+    assert_eq!(icm_timeline::get_epic(&ctx, &id).unwrap().tasks, t);
+}
+
+#[test]
+fn tasks_reject_empty_text_and_bad_index() {
+    let (_t, ctx, id) = setup();
+    assert!(matches!(
+        icm_timeline::add_task(&ctx, &id, "   "),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        icm_timeline::set_task(&ctx, &id, 3, true),
+        Err(Error::Invalid(_))
+    ));
+    assert!(matches!(
+        icm_timeline::remove_task(&ctx, &id, 0),
+        Err(Error::Invalid(_))
+    ));
+}
+
+#[test]
+fn tasks_file_keeps_other_lines_and_reads_hand_edits() {
+    let (_t, ctx, id) = setup();
+    let p = dir(&ctx, &id).join("tasks.md");
+    fs::write(
+        &p,
+        "# Tasks\n\nSome text.\n- [X] Done by hand\n- [ ] Open\n- not a task\n",
+    )
+    .unwrap();
+    let t = icm_timeline::get_epic(&ctx, &id).unwrap().tasks;
+    assert_eq!(t.len(), 2);
+    assert!(t[0].done && t[0].t == "Done by hand");
+    icm_timeline::set_task(&ctx, &id, 1, true).unwrap();
+    let raw = fs::read_to_string(&p).unwrap();
+    assert!(
+        raw.contains("Some text.") && raw.contains("- not a task") && raw.contains("- [x] Open"),
+        "{raw}"
+    );
+}

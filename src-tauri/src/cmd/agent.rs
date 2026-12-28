@@ -1,5 +1,6 @@
 use super::{err, parse, CmdResult};
 use crate::state::AppState;
+use icm_agent::RunOpts;
 use icm_core::Session;
 use tauri::State;
 
@@ -26,11 +27,26 @@ pub fn delete_session(state: State<'_, AppState>, epic: String, session: String)
     state.agent.delete_session(&state.ctx(), &epic, &session).map_err(err)
 }
 
+/// `model`, `mode` and `allow` are optional: the composer pills and the
+/// tools that the user allowed on a "Denied" card.
 #[tauri::command(async)]
-pub fn send_message(state: State<'_, AppState>, epic: String, session: String, text: String) -> CmdResult<Session> {
+pub fn send_message(
+    state: State<'_, AppState>,
+    epic: String,
+    session: String,
+    text: String,
+    model: Option<String>,
+    mode: Option<String>,
+    allow: Option<Vec<String>>,
+) -> CmdResult<Session> {
+    let opts = RunOpts {
+        model,
+        mode,
+        allow: allow.unwrap_or_default(),
+    };
     state
         .agent
-        .send_message(&state.ctx(), &epic, &session, &text)
+        .send_with(&state.ctx(), &epic, &session, &text, &opts)
         .map_err(err)
 }
 

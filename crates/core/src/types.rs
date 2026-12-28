@@ -171,6 +171,61 @@ pub type FileChange = (String, u64, u64);
 /// A PR in an approval card: `[repo, number or null, added, deleted]`.
 pub type AskPr = (String, Option<u64>, u64, u64);
 
+/// A to-do of Claude's TodoWrite tool.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Todo {
+    pub t: String,
+    /// `pending`, `in_progress` or `completed`.
+    pub s: String,
+}
+
+/// A subagent that Claude started with the Agent (or Task) tool.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubAgent {
+    /// The tool use id.
+    pub id: String,
+    pub t: String,
+    /// The subagent type, for example `Explore`.
+    #[serde(default)]
+    pub kind: String,
+    /// `running`, `completed` or `failed`.
+    pub s: String,
+}
+
+/// A card in Claude's reply, tagged by `k`. The cards come from the
+/// stream-json lines of the official CLI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "k", rename_all = "lowercase")]
+pub enum Card {
+    /// Claude thought for `ms` milliseconds. The CLI does not give the text.
+    Think { ms: u64 },
+    /// The last to-do list of the run.
+    Todos { items: Vec<Todo> },
+    /// The subagents of the run, in start order.
+    Agents { items: Vec<SubAgent> },
+    /// A plan from plan mode (ExitPlanMode).
+    Plan { t: String },
+    /// A question with options (AskUserQuestion). An option is sent as a reply.
+    Ask { q: String, opts: Vec<String> },
+    /// Web searches and fetched URLs.
+    Web { items: Vec<String> },
+    /// A command that runs in the background.
+    Bg { t: String },
+    /// Tools that the permission settings denied, as `--allowedTools` rules.
+    Denied { tools: Vec<String> },
+    /// The CLI compacted the conversation.
+    Compact,
+    /// The usage limit is reached. `at` is the reset time in Unix seconds, or 0.
+    Limit { at: u64 },
+}
+
+/// How full the context window is, in tokens.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CtxUse {
+    pub used: u64,
+    pub max: u64,
+}
+
 /// A message in a session thread, tagged by `w`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "w")]
@@ -188,6 +243,8 @@ pub enum Message {
         files: Vec<FileChange>,
         #[serde(default)]
         time: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        cards: Vec<Card>,
     },
     /// An approval card (push branches and open PRs).
     #[serde(rename = "ask")]
@@ -211,6 +268,12 @@ pub struct RunInfo {
     /// The reply text so far, while it streams.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
+    /// True while Claude thinks.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub think: bool,
+    /// The live cards: to-dos and subagents.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cards: Vec<Card>,
 }
 
 /// An agent session.
@@ -232,6 +295,9 @@ pub struct Session {
     /// The claude CLI session id, for `--resume`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claude_id: Option<String>,
+    /// The context use after the last run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ctx: Option<CtxUse>,
 }
 
 /// Session counts for the home cards.
@@ -265,6 +331,14 @@ pub struct EpicSummary {
     pub busy: u32,
 }
 
+/// One task of an epic: a `- [ ]` or `- [x]` line in `tasks.md`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Task {
+    pub t: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub done: bool,
+}
+
 /// A full epic, as the epic views read it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Epic {
@@ -275,7 +349,10 @@ pub struct Epic {
     pub end: String,
     pub repos: Vec<String>,
     pub notes: Vec<String>,
-    /// Sorted by date.
+    /// From `tasks.md`.
+    #[serde(default)]
+    pub tasks: Vec<Task>,
+    /// Sorted by date. Events on the same date keep their file order.
     pub events: Vec<Event>,
     pub files: Vec<FileEntry>,
     pub uploads: Vec<Upload>,

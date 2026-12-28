@@ -11,12 +11,12 @@ import { overview } from './views/overview.js';
 import { repos as reposView } from './views/repos.js';
 import { files as filesView, onDrop as filesDrop } from './views/files.js';
 import { arena as arenaView, onDrop as arenaDrop } from './views/arena.js';
-import { agentHTML, liveHTML } from './views/agent.js';
+import { agentHTML, liveHTML, slashHTML, SLASH, MODEL } from './views/agent.js';
 import { mountTerm, closeTerm } from './views/term.js';
 import { toast, onToastGo } from './ui/toast.js';
 import { openMenu, closeMenu, menuOwner, menuClick, menuKey } from './ui/menu.js';
 import { initPalette, togglePal, openPal } from './ui/palette.js';
-import { newEpicDlg, linkDlg, repoDlg, milestoneDlg, settingsDlg } from './ui/dialogs.js';
+import { newEpicDlg, linkDlg, repoDlg, settingsDlg } from './ui/dialogs.js';
 import { notify, notice } from './ui/notify.js';
 import { syncPart } from './views/settings.js';
 
@@ -114,8 +114,12 @@ export function epicView() {
     closeTerm();
     const body = S.tab === 'repos' ? reposView(e, data.config || { home: '~/.icm' })
       : S.tab === 'files' ? filesView(e)
-      : overview(e, { tl: S.tl, fresh: S.fresh });
+      : overview(e, { tl: S.tl, fresh: S.fresh, madd: S.madd });
     c.innerHTML = `<div class="page" role="tabpanel">${body}</div>`;
+    // Show the new leaf, else today, a third of the way down the timeline box.
+    const w = $('tlw'), n = $('tlFresh') || $('tlNow');
+    if (w && n) w.scrollTop = Math.max(0, n.offsetTop - w.clientHeight / 3);
+    if (S.madd) $('mT')?.focus();
   }
   S.fresh = null;
 }
@@ -133,14 +137,53 @@ export function renderAgent(st = compState()) {
   const stick = !old || S.thrKey !== key || nearBottom(old);
   const top = old ? old.scrollTop : 0;
   S.thrKey = key;
-  host.innerHTML = agentHTML(e, x, { sl: S.sl, draft: draft(x.id), renaming: S.renaming === x.id });
+  host.innerHTML = agentHTML(e, x, { sl: S.sl, draft: draft(x.id), renaming: S.renaming === x.id, pm: pm(), model: model() });
   if (x.mode === 'term') mountTerm($('xt'), e.id, x.id); else closeTerm();
   const t = $('msg');
   if (t) { grow(t); if (st.foc) { t.focus(); t.setSelectionRange(st.caret, st.caret); } }
   const r = $('renIn');
   if (r) { r.focus(); r.select(); }
-  const th = $('thr');
+  const th = $('thr'), sb = $('sbtn');
   th.scrollTop = stick ? th.scrollHeight : top;
+  if (sb) {
+    const f = () => sb.classList.toggle('on', !nearBottom(th));
+    th.onscroll = f;
+    f();
+  }
+}
+
+/* The composer options: kept in localStorage for all sessions. */
+const PMS = ['ask', 'edits', 'plan'];
+const pm = () => (PMS.includes(local.get('icm.pm', 'edits')) ? local.get('icm.pm', 'edits') : 'edits');
+const model = () => (local.get('icm.model', '') in MODEL ? local.get('icm.model', '') : '');
+const setPm = v => { local.set('icm.pm', v); renderAgent(); };
+const nextPm = () => setPm(PMS[(PMS.indexOf(pm()) + 1) % PMS.length]);
+
+/** Sends a text from a card or a button, with the composer options. */
+async function sendText(text, extra = {}) {
+  const e = data.epic, x = curSession(e);
+  const busy = x.state === 'busy';
+  const opts = { mode: pm(), ...(model() ? { model: model() } : {}), ...extra };
+  const y = await call('send_message', { epic: e.id, session: x.id, text, ...opts });
+  putSession(y);
+  if (busy) toast('Queued', 'Runs when this step ends');
+  epicView();
+}
+
+/** The model menu. */
+function modelMenu(btn) {
+  return openMenu(btn || $('msg'), [{ lbl: 'Model' }, ...Object.entries(MODEL).map(([k, t]) => ({
+    i: k === model() ? 'check' : 'dot', t, run: () => { local.set('icm.model', k); renderAgent(); $('msg')?.focus(); },
+  }))]);
+}
+
+/** Puts file paths into the draft as @ mentions, for the claude CLI. */
+function mention(paths) {
+  const x = curSession(), d = draft(x.id);
+  const at = paths.map(p => '@' + (/\s/.test(p) ? `"${p}"` : p)).join(' ');
+  setDraft(x.id, (d.trim() ? d.trimEnd() + ' ' : '') + at + ' ');
+  renderAgent();
+  $('msg')?.focus();
 }
 
 /** True when the thread shows its end, so new text may scroll it. */
@@ -172,7 +215,8 @@ export async function go(o) {
   Object.assign(S, o);
   try {
     if (S.view === 'epic') {
-      S.tl = null;
+      S.tl = 'ms';
+      S.madd = false;
       S.renaming = null;
       local.set('icm-last', S.epic);
       if (!data.epic || data.epic.id !== S.epic) data.epic = null;
@@ -273,13 +317,45 @@ async function setStatus(status) {
   render();
 }
 
-async function addMilestone() {
-  const e = data.epic;
-  const v = await milestoneDlg(today());
-  if (!v) return;
-  await call('add_milestone', { epic: e.id, ...v });
-  toast('Milestone added', 'Saved to epic.yaml and history.jsonl', 'success');
+/** Opens the Add milestone form over the timeline. */
+function addMilestone() {
+  S.tab = 'overview';
+  S.madd = true;
+  if (S.tl && S.tl !== 'ms') S.tl = 'ms';
+  epicView();
+}
+
+/** Saves the form. The date is today unless the user changed it. */
+async function saveMilestone() {
+  const e = data.epic, title = ($('mT')?.value || '').trim(), date = $('mD')?.value || today();
+  if (!title) return $('mT')?.focus();
+  const ev = await call('add_milestone', { epic: e.id, title, date, planned: date > today() });
+  S.madd = false;
+  S.fresh = evKey(ev);
   await loadEpic(e.id);
+  return epicView();
+}
+
+/** Deletes a leaf. The toast has an Undo button that puts it back in its place. */
+async function deleteLeaf(i) {
+  const e = data.epic, ev = e.events[i];
+  if (!ev) return;
+  await call('delete_event', { epic: e.id, index: i, event: ev });
+  await loadEpic(e.id);
+  epicView();
+  toast('Deleted', ev.t, '', '', {
+    label: 'Undo',
+    run: async () => {
+      await call('restore_event', { epic: e.id, index: i, event: ev });
+      S.fresh = evKey(ev);
+      await loadEpic(e.id);
+      epicView();
+    },
+  });
+}
+
+async function setTasks(cmd, args) {
+  data.epic.tasks = await call(cmd, { epic: data.epic.id, ...args });
   epicView();
 }
 
@@ -349,12 +425,9 @@ export async function act(a, arg, btn) {
     case 'setSync': return busyBtn(btn, syncNow);
     case 'setConnect': return busyBtn(btn, connectGithub);
     case 'addMs': return addMilestone();
-    case 'doneMs': {
-      await call('complete_milestone', { epic: e.id, title: arg });
-      toast('Milestone done', `${arg} · saved to epic.yaml and history.jsonl`, 'success');
-      await loadEpic(e.id);
-      return epicView();
-    }
+    case 'msCancel': S.madd = false; return epicView();
+    case 'evDel': return deleteLeaf(+arg);
+    case 'rmTask': return setTasks('remove_task', { index: +arg });
     case 'rmNote': {
       data.epic.notes = await call('remove_note', { epic: e.id, index: +arg });
       toast('Note removed', 'Saved to notes.md');
@@ -367,7 +440,7 @@ export async function act(a, arg, btn) {
     case 'theme': return openMenu(btn, [{ lbl: 'Theme' }, ...[['light', 'sun', 'Light'], ['dark', 'moon', 'Dark'], ['system', 'monitor', 'System']].map(([t, i, l]) => ({ i, t: l, k: theme === t ? '✓' : '', run: () => applyTheme(t) }))]);
     case 'epicMenu': return openMenu(btn, [
       e.status === 'paused' ? { i: 'play', t: 'Resume epic', run: () => setStatus('active').catch(fail) } : { i: 'pause', t: 'Pause epic', run: () => setStatus('paused').catch(fail) },
-      { i: 'flag', t: 'Add milestone', run: () => addMilestone().catch(fail) },
+      { i: 'flag', t: 'Add milestone', run: addMilestone },
       { i: 'folder', t: 'Open epic folder', run: () => call('open_epic_folder', { id: e.id }).catch(fail) },
       { i: 'cloud', t: 'Sync now', run: () => syncNow().catch(fail) }, '-',
       e.status === 'done' ? { i: 'play', t: 'Reopen epic', run: () => setStatus('active').catch(fail) } : { i: 'check', t: 'Mark as done', run: () => setStatus('done').catch(fail) }]);
@@ -426,6 +499,49 @@ export async function act(a, arg, btn) {
       } }))]);
     }
     case 'stop': await sessionCall('stop_session'); return epicView();
+    case 'toBottom': { const th = $('thr'); if (th) th.scrollTop = th.scrollHeight; return undefined; }
+    case 'pmode': return nextPm();
+    case 'model': return modelMenu(btn);
+    case 'copy': {
+      const m = curSession(e)?.msgs[+arg];
+      if (!m) return undefined;
+      await navigator.clipboard.writeText(m.t);
+      return toast('Copied');
+    }
+    case 'again': {
+      const msgs = curSession(e).msgs, u = msgs.slice(0, +arg).reverse().find(m => m.w === 'u');
+      return u ? sendText(u.t) : undefined;
+    }
+    case 'todoTasks': {
+      const c = (curSession(e).msgs[+arg]?.cards || []).find(k => k.k === 'todos');
+      const open = c ? c.items.filter(t => t.s !== 'completed') : [];
+      for (const t of open) e.tasks = await call('add_task', { epic: e.id, text: t.t });
+      return toast(plural(open.length, 'task') + ' added', 'Saved to tasks.md', 'success');
+    }
+    case 'planOk': local.set('icm.pm', 'edits'); return sendText('Approved. Go ahead with the plan.', { mode: 'edits' });
+    case 'planMore': local.set('icm.pm', 'plan'); renderAgent(); return $('msg')?.focus();
+    case 'qPick': return sendText(arg);
+    case 'allow': {
+      const c = (curSession(e).msgs[+arg]?.cards || []).find(k => k.k === 'denied');
+      return c ? sendText('I allowed it for this run. Go on.', { allow: c.tools }) : undefined;
+    }
+    case 'openUrl': return call('open_url', { url: arg });
+    case 'attach': {
+      if (isTauri()) {
+        const p = await import('@tauri-apps/plugin-dialog').then(d => d.open({ multiple: true }));
+        return p ? mention([].concat(p)) : undefined;
+      }
+      const inp = Object.assign(document.createElement('input'), { type: 'file', multiple: true });
+      inp.onchange = () => mention([...inp.files].map(f => f.name));
+      return inp.click();
+    }
+    case 'slashPick': {
+      const x = curSession(e), [, , where] = SLASH.find(s => s[0] === arg) || [];
+      if (where === 'local') { setDraft(x.id, ''); return localCmd(arg, btn); }
+      setDraft(x.id, arg + ' ');
+      renderAgent();
+      return $('msg')?.focus();
+    }
     case 'ask': {
       const y = await sessionCall('answer_ask', { approve: arg === 'ok' });
       if (arg === 'ok') {
@@ -440,16 +556,20 @@ export async function act(a, arg, btn) {
   }
 }
 
+/** `/clear` and `/model` run in the app: the claude CLI has them only in the terminal. */
+function localCmd(c, btn) {
+  if (c === '/clear') return act('newSes');
+  renderAgent();
+  return modelMenu(btn);
+}
+
 async function send() {
   const e = data.epic, x = curSession(e);
   const v = draft(x.id).trim();
-  if (!v) return;
+  if (!v) return undefined;
   setDraft(x.id, '');
-  const busy = x.state === 'busy';
-  const y = await call('send_message', { epic: e.id, session: x.id, text: v });
-  putSession(y);
-  if (busy) toast('Queued', 'Runs when this step ends');
-  epicView();
+  if (v === '/clear' || v === '/model') return localCmd(v);
+  return sendText(v);
 }
 
 /* ===================== live updates ===================== */
@@ -587,6 +707,7 @@ function wire() {
   });
 
   document.addEventListener('submit', ev => {
+    if (ev.target.id === 'mAdd') { ev.preventDefault(); saveMilestone().catch(fail); return; }
     if (ev.target.id !== 'comp') return;
     ev.preventDefault();
     send().catch(fail);
@@ -598,6 +719,8 @@ function wire() {
     if (!x) return;
     setDraft(x.id, ev.target.value);
     grow(ev.target);
+    const sl = $('slash');
+    if (sl) sl.innerHTML = slashHTML(ev.target.value);
     const s = $('sendBtn');
     if (s) s.disabled = !ev.target.value.trim();
   });
@@ -609,7 +732,19 @@ function wire() {
     if (mod && k === 'i' && S.view === 'epic') { ev.preventDefault(); return act('tab', 'agent'); }
     if (menuKey(ev)) return undefined;
     const id = ev.target.id;
+    if (id === 'msg' && ev.key === 'Tab' && ev.shiftKey) { ev.preventDefault(); return nextPm(); }
+    if (id === 'msg' && ev.key === 'Tab' && $('slash')?.firstElementChild) {
+      // Tab completes the first command of the / menu.
+      const b = $('slash').querySelector('[data-act=slashPick]');
+      if (b) { ev.preventDefault(); return act('slashPick', b.dataset.arg, b); }
+    }
     if (id === 'msg' && ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); return $('comp').requestSubmit(); }
+    if (ev.key === 'Escape' && ev.target.closest?.('#mAdd')) { S.madd = false; return epicView(); }
+    if (id === 'taskIn' && ev.key === 'Enter') {
+      const v = ev.target.value.trim();
+      if (!v) return undefined;
+      return setTasks('add_task', { text: v }).then(() => $('taskIn')?.focus()).catch(fail);
+    }
     if (id === 'noteIn' && ev.key === 'Enter') {
       const v = ev.target.value.trim();
       if (!v) return undefined;
@@ -643,6 +778,10 @@ function wire() {
   });
 
   document.addEventListener('change', ev => {
+    if (ev.target.dataset?.task !== undefined) {
+      setTasks('set_task', { index: +ev.target.dataset.task, done: ev.target.checked }).catch(fail);
+      return;
+    }
     if (ev.target.id !== 'fIn') return;
     const names = [...ev.target.files].map(f => f.name);
     ev.target.value = '';

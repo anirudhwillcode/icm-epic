@@ -7,11 +7,10 @@ const dom = html => { const d = document.createElement('div'); d.innerHTML = htm
 const busy = (e, extra = {}) => ({ ...e.sessions[1], state: 'busy', msgs: [{ w: 'u', t: 'Go' }], run: { steps: [] }, ...extra });
 
 describe('calm view with the real backend', () => {
-  it('a busy session with no step yet shows a working line', () => {
+  it('a busy session with no text yet shows the Thinking blink', () => {
     const d = dom(liveHTML({ state: 'busy', run: { steps: [] } }));
-    expect(d.querySelector('.live').textContent).toBe('Working…');
-    expect(d.querySelector('svg')).not.toBeNull();
-    expect(dom(liveHTML({ state: 'busy' })).querySelector('.live').textContent).toBe('Working…');
+    expect(d.querySelector('.think').textContent).toBe('Thinking');
+    expect(dom(liveHTML({ state: 'busy' })).querySelector('.think').textContent).toBe('Thinking');
     expect(liveHTML({ state: 'idle', run: { steps: [] } })).toBe('');
   });
 
@@ -21,8 +20,8 @@ describe('calm view with the real backend', () => {
     const q = d.querySelector('.qd');
     expect(q.textContent).toBe('Queued · Then <b>write</b> docs');
     expect(q.querySelector('b')).toBeNull();
-    expect(d.querySelector('.live')).not.toBeNull();
-    expect(d.querySelector('.thr').innerHTML.indexOf('class="live"')).toBeLessThan(d.querySelector('.thr').innerHTML.indexOf('class="qd"'));
+    expect(d.querySelector('#live')).not.toBeNull();
+    expect(d.querySelector('.thr').innerHTML.indexOf('id="live"')).toBeLessThan(d.querySelector('.thr').innerHTML.indexOf('class="qd"'));
   });
 
   it('shows no queue line when nothing is queued', () => {
@@ -43,21 +42,22 @@ describe('calm view with the real backend', () => {
     expect(d.querySelector('details')).toBeNull();
   });
 
-  it('a reply with files but no steps still folds the files', () => {
+  it('a reply does not list the changed files', () => {
     const e = epic('api-gateway');
     const m = { w: 'a', t: 'ok', steps: [], files: [['a.rs', 2, 1]], time: '3s' };
     const d = dom(agentHTML(e, { ...e.sessions[1], msgs: [m] }));
-    expect(d.querySelector('summary').textContent).toBe('0 steps · 1 file · +2 −1 · 3s');
-    expect(d.querySelector('details').textContent).toContain('a.rs');
+    expect(d.querySelector('details')).toBeNull();
+    expect(d.querySelector('.thr').textContent).not.toContain('a.rs');
+    expect(d.querySelector('.mmeta').textContent).toBe('3s');
   });
 
-  it('streams the reply text, as Markdown, above the live line', () => {
+  it('streams the reply text, as Markdown, with no step line', () => {
     const d = dom(liveHTML({ state: 'busy', run: { steps: [['eye', 'Read a.md']], text: 'The **KYC** epic:\n- `a.pdf`' } }));
-    const t = d.querySelector('#live .ma.streaming');
+    const t = d.querySelector('#live .md.streaming');
     expect(t.querySelector('strong').textContent).toBe('KYC');
     expect(t.querySelector('li code').textContent).toBe('a.pdf');
     expect(t.querySelector('.caret')).not.toBeNull();
-    expect(d.querySelector('#live .live').textContent).toContain('Read a.md');
+    expect(d.textContent).not.toContain('Read a.md');
   });
 
   it('renders a finished reply as Markdown, escaped', () => {

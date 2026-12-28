@@ -18,11 +18,10 @@ pub mod term;
 pub use git::{GitPort, RealGit};
 pub use term::TermRuntime;
 
+pub use args::RunOpts;
 use args::{calm_args, IdFlag};
-use icm_core::workspace::{append_history, today};
 use icm_core::{
-    AppEvent, AskAnswer, Ctx, Error, Event, EventKind, Message, Result, RunInfo, Session, SessionCounts, SessionMode,
-    SessionState,
+    AppEvent, AskAnswer, Ctx, Error, Message, Result, RunInfo, Session, SessionCounts, SessionMode, SessionState,
 };
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
@@ -220,6 +219,7 @@ impl AgentRuntime {
                 run: None,
                 queue: None,
                 claude_id: None,
+                ctx: None,
             };
             list.push(s.clone());
             Ok(s)
@@ -264,7 +264,14 @@ impl AgentRuntime {
     /// Starts a run. When the session is busy, the text is queued and runs
     /// when the current run ends. A pending approval card is denied.
     pub fn send_message(&self, ctx: &Ctx, epic: &str, session: &str, text: &str) -> Result<Session> {
-        self.inner.send(ctx, epic, session, text)
+        self.inner.send(ctx, epic, session, text, &RunOpts::default())
+    }
+
+    /// Like `send_message`, with the model, the permission mode and the
+    /// tools that the user allowed for this run.
+    pub fn send_with(&self, ctx: &Ctx, epic: &str, session: &str, text: &str, opts: &RunOpts) -> Result<Session> {
+        opts.check().map_err(Error::Invalid)?;
+        self.inner.send(ctx, epic, session, text, opts)
     }
 
     /// Stops the run, drops the queue, adds "Stopped. Nothing was pushed."
@@ -290,6 +297,7 @@ impl AgentRuntime {
                     steps: vec![],
                     files: vec![],
                     time: String::new(),
+                    cards: vec![],
                 });
             }
             x.state = SessionState::Idle;
@@ -398,7 +406,7 @@ impl Inner {
         changed
     }
 
-    fn send(self: &Arc<Self>, ctx: &Ctx, epic: &str, session: &str, text: &str) -> Result<Session> {
+    fn send(self: &Arc<Self>, ctx: &Ctx, epic: &str, session: &str, text: &str, opts: &RunOpts) -> Result<Session> {
         let text = text.trim();
         if text.is_empty() {
             return Err(Error::Invalid("message".into()));
@@ -444,7 +452,12 @@ impl Inner {
             child: Mutex::new(None),
             stopped: AtomicBool::new(false),
         });
-        let io = start(&ctx.config.claude_bin, &dir, &calm_args(text, flag, &dirs), &handle)?;
+        let io = start(
+            &ctx.config.claude_bin,
+            &dir,
+            &calm_args(text, flag, &dirs, opts),
+            &handle,
+        )?;
         let x = &mut list[i];
         deny_open_ask(x);
         x.msgs.push(Message::User { t: text.to_string() });
@@ -475,6 +488,7 @@ impl Inner {
             first,
             dirs,
             handle,
+            opts: opts.clone(),
         };
         std::thread::spawn(move || job.run(io));
         emit(ctx, epic, session);
@@ -497,6 +511,7 @@ struct Job {
     first: bool,
     dirs: Vec<PathBuf>,
     handle: Arc<RunHandle>,
+    opts: RunOpts,
 }
 
 impl Job {
@@ -526,6 +541,8 @@ impl Job {
             steps: acc.steps.clone(),
             n: None,
             text: acc.live.clone(),
+            think: acc.thinking(),
+            cards: acc.live_cards(),
         });
         if store::save(&self.dir, &list).is_ok() {
             emit(&self.ctx, &self.epic, &self.session);
@@ -545,6 +562,7 @@ impl Job {
         // Text pieces come fast: save them at most every TEXT_EVERY, and at
         // the end of each text block.
         let mut saved = Instant::now() - TEXT_EVERY;
+        let t0 = Instant::now();
         loop {
             buf.clear();
             match rd.read_until(b'\n', &mut buf) {
@@ -554,6 +572,7 @@ impl Job {
             let line = String::from_utf8_lossy(&buf);
             let mut steps_changed = false;
             let block_end = line.contains("\"content_block_stop\"");
+            acc.clock = t0.elapsed().as_millis() as u64;
             for ev in parse_line(&line, bases) {
                 steps_changed |= acc.apply(&ev);
             }
@@ -600,7 +619,7 @@ impl Job {
                 && (acc.summary().contains("No conversation found") || err.contains("No conversation found"))
         };
         if !self.first && !ok && unknown(&acc, &stderr) {
-            let args = calm_args(&self.text, IdFlag::New(&self.cid), &self.dirs);
+            let args = calm_args(&self.text, IdFlag::New(&self.cid), &self.dirs, &self.opts);
             match start(&self.ctx.config.claude_bin, &self.dir, &args, &self.handle) {
                 Ok(io) => {
                     acc = RunAcc::default();
@@ -659,11 +678,16 @@ impl Job {
                 return;
             };
             let x = &mut list[i];
+            let cards = acc.cards();
+            if let Some(c) = acc.ctx_use() {
+                x.ctx = Some(c);
+            }
             x.msgs.push(Message::Assistant {
                 t: text,
                 steps: acc.steps,
                 files: acc.files,
                 time,
+                cards,
             });
             queued = x.queue.take();
             x.run = None;
@@ -693,17 +717,6 @@ impl Job {
                     x.claude_id = None;
                 }
             }
-            if success {
-                // Before the save, so a reader that sees the new state sees the event.
-                let ev = Event {
-                    d: today(),
-                    k: EventKind::Ses,
-                    t: x.name.clone(),
-                    s: "Agent session".into(),
-                    plan: false,
-                };
-                let _ = append_history(&self.dir, &ev);
-            }
             if store::save(&self.dir, &list).is_err() {
                 self.forget();
                 return;
@@ -717,7 +730,10 @@ impl Job {
         }
         emit(&self.ctx, &self.epic, &self.session);
         if let Some(q) = queued.filter(|_| success) {
-            if let Err(e) = self.inner.send(&self.ctx, &self.epic, &self.session, &q) {
+            if let Err(e) = self
+                .inner
+                .send(&self.ctx, &self.epic, &self.session, &q, &RunOpts::default())
+            {
                 eprintln!(
                     "icm-agent: queued message of {}/{} not sent: {e}",
                     self.epic, self.session

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { toast, onToastGo } from '../src/js/ui/toast.js';
 import { openMenu, closeMenu, menuClick, menuKey, menuOpen, menuOwner } from '../src/js/ui/menu.js';
-import { newEpicDlg, linkDlg, repoDlg, milestoneDlg } from '../src/js/ui/dialogs.js';
+import { newEpicDlg, linkDlg, repoDlg } from '../src/js/ui/dialogs.js';
 import { setRepos } from '../src/js/store.js';
 import { repos } from './fixtures/data.js';
 import { loadBody } from './dom.js';
@@ -116,12 +116,5 @@ describe('dialogs', () => {
     expect(document.getElementById('rBrowse')).toBeNull();
     close('dRepo', 'ok');
     expect(await q).toBeNull();
-  });
-
-  it('milestone returns title, date and planned', async () => {
-    const p = milestoneDlg('2026-12-27');
-    document.getElementById('mTitle').value = 'UAT';
-    close('dMs', 'ok');
-    expect(await p).toEqual({ title: 'UAT', date: '2026-12-27', planned: true });
   });
 });

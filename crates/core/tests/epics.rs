@@ -207,6 +207,7 @@ fn put_sessions(t: &T, id: &str, states: &[SessionState]) {
             run: None,
             queue: None,
             claude_id: None,
+            ctx: None,
         })
         .collect();
     let d = t.ctx.epic_dir(id).unwrap();
@@ -323,7 +324,10 @@ fn get_epic_aggregates_every_file() {
     keys.sort();
     assert_eq!(
         keys,
-        ["end", "events", "files", "id", "name", "notes", "prs", "repos", "sessions", "start", "status", "uploads"]
+        [
+            "end", "events", "files", "id", "name", "notes", "prs", "repos", "sessions", "start", "status", "tasks",
+            "uploads"
+        ]
     );
 }
 

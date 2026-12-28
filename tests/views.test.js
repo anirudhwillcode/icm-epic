@@ -69,38 +69,90 @@ describe('overview', () => {
     expect(d.querySelector('.meta').textContent).toContain('Started 18 Nov');
     expect(d.querySelector('.meta').textContent).toContain('Target 30 Jan');
     const v = [...d.querySelectorAll('.stat .v')].map(x => x.textContent);
-    expect(v).toEqual(['53%', '1of 3', '1', '31 needs you']);
+    expect(v).toEqual(['53%', '3next · 10 Jan', '1', '31 needs you']);
     expect([...d.querySelectorAll('.notes li')].map(x => x.textContent)).toHaveLength(3);
     expect(d.querySelector('#noteIn')).not.toBeNull();
   });
 
-  it('draws the timeline with start, today and target', () => {
+  const order = d => [...d.querySelector('.tl').children].map(x => x.querySelector('b')?.textContent || x.textContent.trim());
+
+  it('shows milestones first, in date order with start, today and target', () => {
     const d = dom(overview(epic('api-gateway'), { today: '2026-12-27' }));
-    const tl = d.querySelector('.tl');
-    expect(tl.firstElementChild.textContent).toContain('Start · 18 Nov');
-    expect(tl.lastElementChild.textContent).toContain('Target · 30 Jan');
-    const kids = [...tl.children].map(x => x.className.split(' ')[0]);
-    // 7 done events, today, 2 planned events
-    expect(kids).toEqual(['cap', 'ev', 'ev', 'ev', 'ev', 'ev', 'ev', 'ev', 'now', 'ev', 'ev', 'cap']);
-    expect(d.querySelector('.now').textContent).toBe('Today · 27 Dec');
-    expect(d.querySelectorAll('.ev.plan')).toHaveLength(2);
-    expect(d.querySelectorAll('.ev.L').length + d.querySelectorAll('.ev.R').length).toBe(9);
+    expect(d.querySelector('[data-act=tl][aria-pressed=true]').dataset.arg).toBe('ms');
+    expect(order(d)).toEqual(['Start', 'Design approved', 'Today · 27 Dec', 'UAT sign-off', 'Production on Vercel', 'Target']);
+    expect(d.querySelectorAll('.ev.fut')).toHaveLength(2);
+    expect(d.querySelector('.ev .evc span').textContent).toBe('Routes, auth and limits · 26 Nov');
+    expect(d.querySelector('.ev.fut .evc span').textContent, 'no Planned or Done label').toBe('10 Jan');
+    expect(d.querySelector('.ev .done'), 'no Mark done').toBeNull();
+    expect(d.querySelectorAll('.ev [data-act=evDel]')).toHaveLength(3);
   });
 
-  it('filters the timeline by kind and marks the fresh event', () => {
+  it('All shows every kind, but no agent sessions', () => {
+    const e = epic('api-gateway');
+    e.events.push({ d: '2026-12-15', k: 'ses', t: 'Key rotation', s: 'Agent session' });
+    const d = dom(overview(e, { today: '2026-12-27', tl: null }));
+    expect(d.querySelectorAll('.ev')).toHaveLength(8);
+    expect(d.textContent).not.toContain('Key rotation');
+    expect([...d.querySelectorAll('[data-act=tl]')].map(b => b.textContent)).toEqual(['All', 'Milestones', 'PRs', 'Files', 'Manual']);
+  });
+
+  it('puts a leaf for today before a later leaf, and keeps same-day leaves in their order', () => {
+    const e = epic('api-gateway');
+    e.events.push({ d: '2026-12-30', k: 'ms', t: 'Planned for the 30th' });
+    e.events.push({ d: '2026-12-26', k: 'ms', t: 'First today' }, { d: '2026-12-26', k: 'ms', t: 'Second today' });
+    e.events.sort((a, b) => a.d.localeCompare(b.d));
+    const d = dom(overview(e, { today: '2026-12-26' }));
+    const o = order(d);
+    expect(o.slice(1, 6)).toEqual(['Design approved', 'Today · 26 Dec', 'First today', 'Second today', 'Planned for the 30th']);
+  });
+
+  it('puts a leaf after the target below Target, and one before the start above Start', () => {
+    const e = epic('api-gateway');
+    e.events.push({ d: '2027-03-01', k: 'ms', t: 'After target' }, { d: '2026-11-01', k: 'ms', t: 'Before start' });
+    e.events.sort((a, b) => a.d.localeCompare(b.d));
+    const o = order(dom(overview(e, { today: '2026-12-27' })));
+    expect(o[0]).toBe('Before start');
+    expect(o[1]).toBe('Start');
+    expect(o.slice(-2)).toEqual(['Target', 'After target']);
+  });
+
+  it('marks the fresh leaf, and shows a message when a filter is empty', () => {
     const e = epic('api-gateway');
     const d = dom(overview(e, { today: '2026-12-27', tl: 'pr', fresh: '2026-12-19|pr|PR #57 opened' }));
-    expect([...d.querySelectorAll('.ev b')].map(x => x.textContent)).toEqual(['PR #139 merged', 'PR #57 opened']);
     expect(d.querySelector('.ev.fresh b').textContent).toBe('PR #57 opened');
-    expect(d.querySelector('[data-act=tl][aria-pressed=true]').dataset.arg).toBe('pr');
+    expect(d.querySelector('#tlFresh')).not.toBeNull();
+    e.events = e.events.filter(x => x.k !== 'ms');
+    expect(dom(overview(e, { today: '2026-12-27' })).querySelector('.tnone').textContent).toMatch(/No milestones yet/);
   });
 
-  it('puts today at the end when all events are past', () => {
-    const e = epic('report-v3');
-    e.events = e.events.filter(x => !x.plan);
+  it('shows the add form with today as the date', () => {
+    const d = dom(overview(epic('api-gateway'), { today: '2026-12-27', madd: true }));
+    expect(d.querySelector('#mAdd #mD').value).toBe('2026-12-27');
+    expect(d.querySelector('#mAdd #mT').required).toBe(true);
+    expect(dom(overview(epic('api-gateway'), { today: '2026-12-27' })).querySelector('#mAdd')).toBeNull();
+  });
+
+  it('escapes the text of a leaf and of a task', () => {
+    const e = epic('api-gateway');
+    e.events.push({ d: '2026-12-27', k: 'ms', t: '<img src=x>' });
+    e.tasks = [{ t: '<b>x</b>' }];
     const d = dom(overview(e, { today: '2026-12-27' }));
-    const kids = [...d.querySelector('.tl').children].map(x => x.className.split(' ')[0]);
-    expect(kids).toEqual(['cap', 'ev', 'ev', 'now', 'cap']);
+    expect(d.querySelector('.tl img')).toBeNull();
+    expect(d.querySelector('.task b')).toBeNull();
+  });
+
+  it('lists open tasks, folds done tasks, and has an input', () => {
+    const e = epic('api-gateway');
+    e.tasks = [{ t: 'Ask for keys' }, { t: 'Shared the contract', done: true }, { t: 'Book the room' }];
+    const d = dom(overview(e, { today: '2026-12-27' }));
+    const open = [...d.querySelectorAll('.tasks > .task span')].map(x => x.textContent);
+    expect(open).toEqual(['Ask for keys', 'Book the room']);
+    expect(d.querySelector('.tasks details summary').textContent).toBe('1 done');
+    expect(d.querySelector('.tasks details [data-task="1"]').checked).toBe(true);
+    expect(d.querySelector('.shead .faint').textContent).toBe('2 open');
+    expect(d.querySelector('#taskIn')).not.toBeNull();
+    e.tasks = [];
+    expect(dom(overview(e, { today: '2026-12-27' })).querySelector('.tasks details')).toBeNull();
   });
 });
 

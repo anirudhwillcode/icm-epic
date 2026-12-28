@@ -1,4 +1,5 @@
-// Mock: add_milestone, complete_milestone, add_note, remove_note, open_main_html.
+// Mock: add_milestone, complete_milestone, delete_event, restore_event, add_task, set_task,
+// remove_task, add_note, remove_note, open_main_html. Same checks as icm-timeline.
 const TITLE_MAX = 200;
 const clean = (what, v, max = Infinity) => {
   const t = String(v ?? '').split(/\s+/).filter(Boolean).join(' ');
@@ -35,6 +36,44 @@ export default function timeline(ctx) {
         ctx.addEvent(e, ev);
         ctx.changed(epic);
         return ev;
+      },
+      delete_event: ({ epic, index, event }) => {
+        const e = ctx.epic(epic);
+        const same = x => x && x.d === event?.d && x.k === event?.k && x.t === event?.t && (x.s || '') === (event?.s || '');
+        const i = same(e.events[index]) ? index : e.events.findIndex(same);
+        if (i < 0) throw `not found: event ${event?.t}`;
+        const [gone] = e.events.splice(i, 1);
+        ctx.changed(epic);
+        return gone;
+      },
+      restore_event: ({ epic, index, event }) => {
+        const e = ctx.epic(epic);
+        if (!realDate(event?.d)) throw `invalid input: bad date: "${event?.d}"`;
+        const ev = { ...event, t: clean('title', event.t, TITLE_MAX) };
+        e.events.splice(Math.min(Math.max(0, index | 0), e.events.length), 0, ev);
+        e.events.sort((a, b) => a.d.localeCompare(b.d));
+        ctx.changed(epic);
+        return ev;
+      },
+      add_task: ({ epic, text }) => {
+        const e = ctx.epic(epic);
+        (e.tasks ||= []).push({ t: clean('task', text, TITLE_MAX) });
+        ctx.changed(epic);
+        return e.tasks;
+      },
+      set_task: ({ epic, index, done }) => {
+        const e = ctx.epic(epic), t = (e.tasks ||= [])[index];
+        if (!Number.isInteger(index) || !t) throw `invalid input: task ${index}`;
+        if (done) t.done = true; else delete t.done;
+        ctx.changed(epic);
+        return e.tasks;
+      },
+      remove_task: ({ epic, index }) => {
+        const e = ctx.epic(epic);
+        if (!Number.isInteger(index) || index < 0 || index >= (e.tasks ||= []).length) throw `invalid input: task ${index}`;
+        e.tasks.splice(index, 1);
+        ctx.changed(epic);
+        return e.tasks;
       },
       add_note: ({ epic, text }) => {
         const e = ctx.epic(epic);

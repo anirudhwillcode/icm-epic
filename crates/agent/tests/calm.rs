@@ -257,7 +257,9 @@ fn a_run_builds_the_thread_from_the_stream() {
         }
     );
     match &d.msgs[1] {
-        Message::Assistant { t, steps, files, time } => {
+        Message::Assistant {
+            t, steps, files, time, ..
+        } => {
             assert_eq!(t, "Fixed the PAN check. Tests pass.");
             assert_eq!(steps.len(), 5);
             assert_eq!(files[0], ("kyc-service/src/pan.rs".into(), 4, 2));
@@ -334,17 +336,14 @@ fn the_live_step_shows_while_busy() {
 }
 
 #[test]
-fn a_run_adds_a_timeline_event() {
+fn a_run_adds_no_timeline_event() {
     let e = Env::new(REAL);
     std::fs::write(e.epic_dir().join("history.jsonl"), "").unwrap();
     let s = e.rt.create_session(&e.ctx, "kyc").unwrap();
     e.rt.send_message(&e.ctx, "kyc", &s.id, "hello").unwrap();
     e.wait_state(&s.id, SessionState::Done);
     let h = std::fs::read_to_string(e.epic_dir().join("history.jsonl")).unwrap();
-    assert!(
-        h.contains("\"k\":\"ses\"") && h.contains("\"s\":\"Agent session\"") && h.contains("\"t\":\"hello\""),
-        "{h}"
-    );
+    assert!(h.is_empty(), "agent sessions are not on the timeline: {h}");
     assert!(e
         .events
         .lock()
@@ -441,7 +440,9 @@ fn stop_kills_the_process_and_nothing_is_written_later() {
     assert_eq!(r.state, SessionState::Idle);
     assert!(r.run.is_none() && r.queue.is_none());
     match r.msgs.last().unwrap() {
-        Message::Assistant { t, steps, files, time } => {
+        Message::Assistant {
+            t, steps, files, time, ..
+        } => {
             assert_eq!(t, "Stopped. Nothing was pushed.");
             assert!(steps.is_empty() && files.is_empty() && time.is_empty());
         }

@@ -19,6 +19,7 @@ pub const CLAUDE_MD: &str = "CLAUDE.md";
 pub const EPIC_YAML: &str = "epic.yaml";
 pub const HISTORY: &str = "history.jsonl";
 pub const NOTES: &str = "notes.md";
+pub const TASKS: &str = "tasks.md";
 pub const MAIN_HTML: &str = "main.html";
 pub const DELIVERABLES: &str = "deliverables";
 pub const DELIVERABLES_YAML: &str = "deliverables.yaml";
@@ -246,6 +247,66 @@ pub fn write_history(dir: &Path, events: &[Event]) -> Result<()> {
         s.push('\n');
     }
     atomic_write(&dir.join(HISTORY), s.as_bytes())
+}
+
+/* ===================== tasks.md ===================== */
+
+fn task_of(line: &str) -> Option<crate::Task> {
+    let l = line.trim_start();
+    let (done, rest) = match l.strip_prefix("- [ ] ") {
+        Some(r) => (false, r),
+        None => (true, l.strip_prefix("- [x] ").or_else(|| l.strip_prefix("- [X] "))?),
+    };
+    let t = rest.trim();
+    (!t.is_empty()).then(|| crate::Task { t: t.to_string(), done })
+}
+
+/// The `- [ ]` and `- [x]` lines of `tasks.md`. A missing file has no tasks.
+pub fn read_tasks(dir: &Path) -> Result<Vec<crate::Task>> {
+    match fs::read_to_string(dir.join(TASKS)) {
+        Ok(r) => Ok(r.lines().filter_map(task_of).collect()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Writes the tasks. Other lines stay; the tasks go where the first old task
+/// was (or at the end). A new file gets a `# Tasks` heading.
+pub fn write_tasks(dir: &Path, tasks: &[crate::Task]) -> Result<()> {
+    let p = dir.join(TASKS);
+    let old = match fs::read_to_string(&p) {
+        Ok(r) => r,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => "# Tasks\n\n".into(),
+        Err(e) => return Err(e.into()),
+    };
+    let new_lines: Vec<String> = tasks
+        .iter()
+        .map(|t| {
+            format!(
+                "- [{}] {}",
+                if t.done { 'x' } else { ' ' },
+                t.t.split_whitespace().collect::<Vec<_>>().join(" ")
+            )
+        })
+        .collect();
+    let mut out: Vec<String> = vec![];
+    let mut placed = false;
+    for l in old.lines() {
+        if task_of(l).is_some() {
+            if !placed {
+                out.extend(new_lines.iter().cloned());
+                placed = true;
+            }
+        } else {
+            out.push(l.to_string());
+        }
+    }
+    if !placed {
+        out.extend(new_lines);
+    }
+    let mut s = out.join("\n");
+    s.push('\n');
+    atomic_write(&p, s.as_bytes())
 }
 
 /* ===================== notes.md ===================== */

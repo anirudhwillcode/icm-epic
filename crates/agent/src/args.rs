@@ -17,6 +17,51 @@ Never run git push or gh pr create: the app asks the user first and pushes for y
 pub const DISALLOWED: [&str; 2] = ["Bash(git push:*)", "Bash(gh pr create:*)"];
 
 /// Which session id flag to use.
+/// Options of one Calm run, from the composer.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunOpts {
+    /// `opus`, `sonnet` or `haiku`. None uses the CLI default.
+    pub model: Option<String>,
+    /// `ask`, `edits` or `plan`. None is `edits`.
+    pub mode: Option<String>,
+    /// `--allowedTools` rules that the user allowed for this run.
+    pub allow: Vec<String>,
+}
+
+pub const MODELS: [&str; 3] = ["opus", "sonnet", "haiku"];
+pub const MODES: [&str; 3] = ["ask", "edits", "plan"];
+
+impl RunOpts {
+    /// Checks the values. An allow rule is one line of 300 characters or less.
+    pub fn check(&self) -> Result<(), String> {
+        if let Some(m) = &self.model {
+            if !MODELS.contains(&m.as_str()) {
+                return Err(format!("model {m}"));
+            }
+        }
+        if let Some(m) = &self.mode {
+            if !MODES.contains(&m.as_str()) {
+                return Err(format!("mode {m}"));
+            }
+        }
+        for a in &self.allow {
+            if a.trim().is_empty() || a.len() > 300 || a.contains('\n') || a.starts_with('-') {
+                return Err("allow rule".into());
+            }
+        }
+        Ok(())
+    }
+
+    /// The `--permission-mode` value.
+    fn permission_mode(&self) -> &'static str {
+        match self.mode.as_deref() {
+            Some("ask") => "default",
+            Some("plan") => "plan",
+            _ => "acceptEdits",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IdFlag<'a> {
     /// First turn: `--session-id <uuid>`.
@@ -25,11 +70,19 @@ pub enum IdFlag<'a> {
     Resume(&'a str),
 }
 
-fn tail(a: &mut Vec<String>, id: IdFlag<'_>, dirs: &[PathBuf]) {
+fn tail(a: &mut Vec<String>, id: IdFlag<'_>, dirs: &[PathBuf], opts: &RunOpts) {
     a.push("--append-system-prompt".into());
     a.push(SYSTEM_PROMPT.into());
     a.push("--permission-mode".into());
-    a.push("acceptEdits".into());
+    a.push(opts.permission_mode().into());
+    if let Some(m) = &opts.model {
+        a.push("--model".into());
+        a.push(m.clone());
+    }
+    if !opts.allow.is_empty() {
+        a.push("--allowedTools".into());
+        a.extend(opts.allow.iter().cloned());
+    }
     match id {
         IdFlag::New(i) => a.extend(["--session-id".into(), i.into()]),
         IdFlag::Resume(i) => a.extend(["--resume".into(), i.into()]),
@@ -43,7 +96,7 @@ fn tail(a: &mut Vec<String>, id: IdFlag<'_>, dirs: &[PathBuf]) {
 }
 
 /// Arguments for one calm-view turn.
-pub fn calm_args(text: &str, id: IdFlag<'_>, dirs: &[PathBuf]) -> Vec<String> {
+pub fn calm_args(text: &str, id: IdFlag<'_>, dirs: &[PathBuf], opts: &RunOpts) -> Vec<String> {
     // A text that starts with `-` would read as a flag.
     let text = if text.starts_with('-') {
         format!(" {text}")
@@ -58,14 +111,14 @@ pub fn calm_args(text: &str, id: IdFlag<'_>, dirs: &[PathBuf]) -> Vec<String> {
         "--verbose".into(),
         "--include-partial-messages".into(),
     ];
-    tail(&mut a, id, dirs);
+    tail(&mut a, id, dirs, opts);
     a
 }
 
 /// Arguments for the interactive terminal.
 pub fn term_args(id: IdFlag<'_>, dirs: &[PathBuf]) -> Vec<String> {
     let mut a = vec![];
-    tail(&mut a, id, dirs);
+    tail(&mut a, id, dirs, &RunOpts::default());
     a
 }
 
@@ -85,6 +138,7 @@ mod tests {
             "hi there",
             IdFlag::New("u1"),
             &[PathBuf::from("/w/a"), PathBuf::from("/w/b")],
+            &RunOpts::default(),
         );
         assert_eq!(&a[..2], ["-p", "hi there"]);
         assert_eq!(a[pos(&a, "--output-format") + 1], "stream-json");
@@ -115,7 +169,7 @@ mod tests {
 
     #[test]
     fn calm_resume_and_no_dirs() {
-        let a = calm_args("x", IdFlag::Resume("u1"), &[]);
+        let a = calm_args("x", IdFlag::Resume("u1"), &[], &RunOpts::default());
         assert_eq!(a[pos(&a, "--resume") + 1], "u1");
         assert!(!a.contains(&"--session-id".to_string()));
         assert!(!a.contains(&"--add-dir".to_string()));
@@ -123,7 +177,7 @@ mod tests {
 
     #[test]
     fn a_dash_text_is_not_a_flag() {
-        let a = calm_args("--help me", IdFlag::New("u"), &[]);
+        let a = calm_args("--help me", IdFlag::New("u"), &[], &RunOpts::default());
         assert_eq!(a[1], " --help me");
     }
 
@@ -135,5 +189,57 @@ mod tests {
         assert_eq!(a[pos(&a, "--resume") + 1], "u1");
         assert!(a.contains(&"--add-dir".to_string()));
         assert!(a.contains(&"--disallowedTools".to_string()));
+    }
+
+    #[test]
+    fn options_set_the_model_the_mode_and_the_allowed_tools() {
+        let o = RunOpts {
+            model: Some("haiku".into()),
+            mode: Some("plan".into()),
+            allow: vec!["Bash(ls -1)".into(), "WebFetch".into()],
+        };
+        assert!(o.check().is_ok());
+        let a = calm_args("x", IdFlag::New("u"), &[], &o);
+        assert_eq!(a[pos(&a, "--model") + 1], "haiku");
+        assert_eq!(a[pos(&a, "--permission-mode") + 1], "plan");
+        let i = pos(&a, "--allowedTools");
+        assert_eq!(&a[i + 1..i + 3], ["Bash(ls -1)", "WebFetch"]);
+        assert!(pos(&a, "--disallowedTools") > i, "the push rules stay");
+        let ask = RunOpts {
+            mode: Some("ask".into()),
+            ..Default::default()
+        };
+        let a = calm_args("x", IdFlag::New("u"), &[], &ask);
+        assert_eq!(a[pos(&a, "--permission-mode") + 1], "default");
+        assert!(!a.contains(&"--model".to_string()) && !a.contains(&"--allowedTools".to_string()));
+    }
+
+    #[test]
+    fn bad_options_are_refused() {
+        let bad = [
+            RunOpts {
+                model: Some("gpt".into()),
+                ..Default::default()
+            },
+            RunOpts {
+                mode: Some("bypassPermissions".into()),
+                ..Default::default()
+            },
+            RunOpts {
+                allow: vec!["--dangerously-skip-permissions".into()],
+                ..Default::default()
+            },
+            RunOpts {
+                allow: vec!["a\nb".into()],
+                ..Default::default()
+            },
+            RunOpts {
+                allow: vec![" ".into()],
+                ..Default::default()
+            },
+        ];
+        for o in bad {
+            assert!(o.check().is_err(), "{o:?}");
+        }
     }
 }

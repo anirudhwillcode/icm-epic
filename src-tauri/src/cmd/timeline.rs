@@ -1,6 +1,6 @@
 use super::{err, open_path, CmdResult};
 use crate::state::AppState;
-use icm_core::Event;
+use icm_core::{Event, Task};
 use tauri::{AppHandle, State};
 
 #[tauri::command(async)]
@@ -17,6 +17,31 @@ pub fn add_milestone(
 #[tauri::command(async)]
 pub fn complete_milestone(state: State<'_, AppState>, epic: String, title: String) -> CmdResult<Event> {
     icm_timeline::complete_milestone(&state.ctx(), &epic, &title).map_err(err)
+}
+
+#[tauri::command(async)]
+pub fn delete_event(state: State<'_, AppState>, epic: String, index: usize, event: Event) -> CmdResult<Event> {
+    icm_timeline::delete_event(&state.ctx(), &epic, index, &event).map_err(err)
+}
+
+#[tauri::command(async)]
+pub fn restore_event(state: State<'_, AppState>, epic: String, index: usize, event: Event) -> CmdResult<Event> {
+    icm_timeline::restore_event(&state.ctx(), &epic, index, &event).map_err(err)
+}
+
+#[tauri::command(async)]
+pub fn add_task(state: State<'_, AppState>, epic: String, text: String) -> CmdResult<Vec<Task>> {
+    icm_timeline::add_task(&state.ctx(), &epic, &text).map_err(err)
+}
+
+#[tauri::command(async)]
+pub fn set_task(state: State<'_, AppState>, epic: String, index: usize, done: bool) -> CmdResult<Vec<Task>> {
+    icm_timeline::set_task(&state.ctx(), &epic, index, done).map_err(err)
+}
+
+#[tauri::command(async)]
+pub fn remove_task(state: State<'_, AppState>, epic: String, index: usize) -> CmdResult<Vec<Task>> {
+    icm_timeline::remove_task(&state.ctx(), &epic, index).map_err(err)
 }
 
 #[tauri::command(async)]

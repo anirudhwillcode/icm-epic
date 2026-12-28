@@ -13,6 +13,7 @@ const EPICS = [
   {
     id: 'api-gateway', name: 'API gateway', status: 'active', start: '2026-11-18', end: '2027-01-30',
     repos: ['gateway-api', 'admin-web', 'report-engine'],
+    tasks: [{ t: 'Ask the bureau team for the sandbox keys' }, { t: 'Book the UAT room for 8 Jan' }, { t: 'Share the API contract with the admin-web team', done: true }],
     notes: ['Deploy target is Vercel. No new AWS service.', 'Rate limit: 60 requests a minute for each API key.', 'The report engine calls the gateway, not the bureau.'],
     prs: {
       'gateway-api': { n: 139, s: 'merged', a: 412, d: 38 },
@@ -24,7 +25,6 @@ const EPICS = [
       { d: '2026-11-26', k: 'ms', t: 'Design approved', s: 'Routes, auth and limits' },
       { d: '2026-12-03', k: 'pr', t: 'PR #139 merged', s: 'gateway-api → dev' },
       { d: '2026-12-09', k: 'man', t: 'Bureau adapter', s: '6 manual commits' },
-      { d: '2026-12-15', k: 'ses', t: 'Key rotation', s: 'Agent session' },
       { d: '2026-12-19', k: 'pr', t: 'PR #57 opened', s: 'doc-processing → dev' },
       { d: '2026-12-23', k: 'file', t: 'Architecture deck.pptx', s: 'Deliverable' },
       { d: '2027-01-10', k: 'ms', t: 'UAT sign-off', s: 'Planned', plan: true },
@@ -39,12 +39,17 @@ const EPICS = [
     uploads: [{ n: 'whiteboard-session.png', sz: 1.9e6, d: '2026-12-22' }, { n: 'vercel-limits.md', sz: 6e3, d: '2026-12-24' }],
     sessions: [
       {
-        id: 's1', name: 'Rate limiting', state: 'needs', mode: 'calm', msgs: [
+        id: 's1', name: 'Rate limiting', state: 'needs', mode: 'calm', ctx: { used: 41200, max: 200000 }, msgs: [
           { w: 'u', t: 'Add rate limiting to the gateway in gateway-api, and a toggle for it in admin-web.' },
           {
             w: 'a', t: 'Rate limiting is in. The admin toggle uses the same config, and all tests pass.', time: '1m 48s',
             steps: [['eye', 'Read AGENTS.md'], ['eye', 'Read gateway-api/src/gateway/index.ts'], ['edit', 'Edit gateway-api/src/gateway/limit.ts'], ['edit', 'Edit admin-web/src/pages/gateway/Settings.tsx'], ['term', 'npm test · 42 passed'], ['branch', 'git commit · 2 repos']],
             files: [['gateway-api/src/gateway/limit.ts', 52, 1], ['gateway-api/src/gateway/index.ts', 6, 2], ['admin-web/src/pages/gateway/Settings.tsx', 41, 0]],
+            cards: [
+              { k: 'think', ms: 6200 },
+              { k: 'todos', items: [{ t: 'Add the limiter to the gateway', s: 'completed' }, { t: 'Add the admin toggle', s: 'completed' }, { t: 'Write a load test for 429 replies', s: 'pending' }] },
+              { k: 'agents', items: [{ id: 'a1', t: 'Find the gateway config', kind: 'Explore', s: 'completed' }, { id: 'a2', t: 'Find the admin settings page', kind: 'Explore', s: 'completed' }] },
+            ],
           },
           { w: 'ask', t: 'Push 2 branches and open PRs to dev?', prs: [['gateway-api', null, 58, 3], ['admin-web', null, 41, 0]] },
         ],
@@ -57,6 +62,7 @@ const EPICS = [
             w: 'a', t: 'API contract.docx is in Files. It lists 9 routes, the auth headers and the error codes.', time: '2m 05s',
             steps: [['eye', 'Read AGENTS.md'], ['eye', 'Read gateway-api/src/gateway/routes.ts'], ['edit', 'Write deliverables/API contract.docx'], ['edit', 'Edit deliverables.yaml']],
             files: [['deliverables/API contract.docx', 0, 0], ['deliverables.yaml', 4, 0]],
+            cards: [{ k: 'think', ms: 2400 }, { k: 'web', items: ['OpenAPI 3.1 error objects', 'https://spec.openapis.org/oas/v3.1.0'] }],
           },
         ],
       },
@@ -103,6 +109,8 @@ export const DEMO_RUN = {
     sum: 'The PDF export is in **report-engine**.\n\n- **Route:** `GET /reports/:id/pdf`, behind the gateway.\n- **Render:** `src/pdf/render.ts` builds the PDF.\n- **Tests:** 18 pass.\n\nNext, approve the push to open the PR.',
     files: [['report-engine/src/routes/export.ts', 64, 0], ['report-engine/src/pdf/render.ts', 22, 5]],
     ask: { t: 'Push 1 branch and open a PR to dev?', prs: [['report-engine', null, 86, 5]] },
+    todos: ['Add the export route', 'Render the PDF', 'Run the tests'],
+    agents: [['Find the report renderer', 'Explore'], ['Find the gateway routes', 'Explore']],
   },
 };
 
@@ -113,7 +121,7 @@ export function seed() {
       claudeBin: 'claude', gitBin: 'git', ghBin: 'gh', theme: 'system',
     },
     repos: REPOS,
-    epics: EPICS,
+    epics: EPICS.map(e => ({ tasks: [], ...e })),
     sync: { enabled: true, remote: 'github.com/you/icm-workspace', dirty: 0, ahead: 0, behind: 0 },
   });
 }

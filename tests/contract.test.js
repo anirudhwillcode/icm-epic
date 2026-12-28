@@ -14,7 +14,7 @@ const handler = libRs.slice(libRs.indexOf('generate_handler!['), libRs.indexOf('
 const cmdSrc = readdirSync(root + 'src-tauri/src/cmd').map(f => readFileSync(root + 'src-tauri/src/cmd/' + f, 'utf8')).join('\n');
 
 const keys = o => Object.keys(o).sort();
-const EPIC_KEYS = ['end', 'events', 'files', 'id', 'name', 'notes', 'prs', 'repos', 'sessions', 'start', 'status', 'uploads'];
+const EPIC_KEYS = ['end', 'events', 'files', 'id', 'name', 'notes', 'prs', 'repos', 'sessions', 'start', 'status', 'tasks', 'uploads'];
 const SUMMARY_KEYS = ['busy', 'end', 'id', 'name', 'needs', 'next', 'repos', 'sessions', 'start', 'status'];
 const CONFIG_KEYS = ['branchTemplate', 'claudeBin', 'ghBin', 'gitBin', 'home', 'prBase', 'root', 'theme'];
 const isEvent = x => typeof x.d === 'string' && ['ms', 'pr', 'file', 'ses', 'man'].includes(x.k) && typeof x.t === 'string';
@@ -22,9 +22,9 @@ const isSession = x => typeof x.id === 'string' && typeof x.name === 'string' &&
 const isSync = x => typeof x.enabled === 'boolean' && ['dirty', 'ahead', 'behind'].every(k => Number.isInteger(x[k]));
 
 describe('API.md lists the contract', () => {
-  it('has all 42 commands and 4 events', () => {
-    expect(commands.length).toBe(42);
-    expect(new Set(commands).size).toBe(42);
+  it('has all 48 commands and 4 events', () => {
+    expect(commands.length).toBe(48);
+    expect(new Set(commands).size).toBe(48);
     expect(events).toEqual(['workspace://changed', 'agent://update', 'term://data', 'term://exit']);
   });
 
@@ -90,6 +90,42 @@ describe('the mock returns the documented shapes', () => {
     expect(await c('remove_note', { epic: 'report-v3', index: 0 })).toEqual(['Two']);
     await expect(c('remove_note', { epic: 'report-v3', index: 5 })).rejects.toMatch(/invalid input/);
     expect(await c('open_main_html', { epic: 'report-v3' })).toMatch(/epics\/report-v3\/main\.html$/);
+  });
+
+  it('send_message checks the composer options, as RunOpts::check does', async () => {
+    const x = await c('create_session', { epic: 'kyc-revamp' });
+    const send = o => c('send_message', { epic: 'kyc-revamp', session: x.id, text: 'Go', ...o });
+    for (const bad of [{ model: 'gpt' }, { mode: 'bypassPermissions' }, { allow: ['--dangerously-skip-permissions'] }, { allow: ['a\nb'] }, { allow: [' '] }]) {
+      await expect(send(bad)).rejects.toMatch(/invalid input/);
+    }
+    await expect(c('open_url', { url: 'file:///etc/passwd' })).rejects.toMatch(/invalid input/);
+    expect(await c('open_url', { url: 'https://v2.tauri.app/' })).toBeNull();
+    const y = await send({ model: 'haiku', mode: 'plan' });
+    expect(y.state).toBe('busy');
+    expect(y.run.think).toBe(true);
+    vi.advanceTimersByTime(1000 * 5);
+    const [cur] = (await c('list_sessions', { epic: 'kyc-revamp' })).filter(z => z.id === x.id);
+    const a = cur.msgs.find(m => m.w === 'a');
+    expect(a.cards.map(k => k.k)).toEqual(['think', 'todos', 'plan']);
+    expect(cur.msgs.some(m => m.w === 'ask'), 'plan mode changes nothing, so no push').toBe(false);
+  });
+
+  it('delete and restore a timeline leaf, and tasks', async () => {
+    const a = await c('add_milestone', { epic: 'report-v3', title: 'Idea today', date: '2026-12-27', planned: false });
+    const before = (await c('get_epic', { id: 'report-v3' })).events;
+    const i = before.findIndex(x => x.t === 'Idea today');
+    expect(await c('delete_event', { epic: 'report-v3', index: i, event: a })).toEqual(a);
+    expect((await c('get_epic', { id: 'report-v3' })).events.some(x => x.t === 'Idea today')).toBe(false);
+    await expect(c('delete_event', { epic: 'report-v3', index: 0, event: a })).rejects.toMatch(/not found/);
+    await c('restore_event', { epic: 'report-v3', index: i, event: a });
+    expect((await c('get_epic', { id: 'report-v3' })).events).toEqual(before);
+    await expect(c('restore_event', { epic: 'report-v3', index: 0, event: { ...a, d: '2027-02-30' } })).rejects.toMatch(/invalid input/);
+    expect(await c('add_task', { epic: 'report-v3', text: ' Ask  for keys ' })).toEqual([{ t: 'Ask for keys' }]);
+    expect(await c('set_task', { epic: 'report-v3', index: 0, done: true })).toEqual([{ t: 'Ask for keys', done: true }]);
+    expect(await c('set_task', { epic: 'report-v3', index: 0, done: false })).toEqual([{ t: 'Ask for keys' }]);
+    await expect(c('set_task', { epic: 'report-v3', index: 4, done: true })).rejects.toMatch(/invalid input/);
+    await expect(c('add_task', { epic: 'report-v3', text: '  ' })).rejects.toMatch(/invalid input/);
+    expect(await c('remove_task', { epic: 'report-v3', index: 0 })).toEqual([]);
   });
 
   it('files', async () => {
@@ -159,7 +195,10 @@ describe('the mock returns the documented shapes', () => {
     expect(cur.state).toBe('needs');
     expect(cur.run).toBeUndefined();
     const a = cur.msgs.at(-2);
-    expect(keys(a)).toEqual(['files', 'steps', 't', 'time', 'w']);
+    expect(keys(a)).toEqual(['cards', 'files', 'steps', 't', 'time', 'w']);
+    expect(a.cards.map(k => k.k), '"docs" in the text gives web sources').toEqual(['think', 'todos', 'web']);
+    expect(a.cards[1].items.every(t => t.s === 'completed')).toBe(true);
+    expect(cur.ctx).toEqual({ used: expect.any(Number), max: 200000 });
     expect(a.steps.every(st => Array.isArray(st) && st.length === 2)).toBe(true);
     expect(a.files.every(f => f.length === 3)).toBe(true);
     const ask = cur.msgs.at(-1);
@@ -171,7 +210,7 @@ describe('the mock returns the documented shapes', () => {
     const e = await c('get_epic', { id: 'kyc-revamp' });
     expect(e.prs['kyc-service'].s).toBe('open');
     expect(e.events.some(ev => ev.k === 'pr' && /opened$/.test(ev.t) && ev.s.endsWith('→ dev'))).toBe(true);
-    expect(e.events.some(ev => ev.k === 'ses' && ev.t === 'Add video KYC')).toBe(true);
+    expect(e.events.some(ev => ev.k === 'ses'), 'agent sessions are not on the timeline').toBe(false);
     expect(ups.every(u => u.epic === 'kyc-revamp' && u.session === x.id)).toBe(true);
     await expect(c('answer_ask', { epic: 'kyc-revamp', session: x.id, approve: true })).rejects.toMatch(/no open approval/);
   });
